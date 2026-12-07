@@ -1,0 +1,36 @@
+# 五问复盘：deepseek-v41-cpu-lab Day 1 切片
+
+日期：2026-12-06
+对象：新仓库 `aidless/deepseek-v41-cpu-lab`（本地 commit `3c34cb1`，已推送 main）
+范围：`kv-layout` + `yoco` 两个命令、20 项命名自测、21 项单元测试；零第三方依赖。
+
+## 1. 性能 ×100
+
+**不适用，且不许假报。** 这是公式参考库，不是热路径；单次 CLI 运行 ~50ms，瓶颈是 Python 解释器启动，不是算法。没有可测的吞吐基线，也没有把任何计算变快 100 倍的空间。真实收益在别处：把审计报告里的公式变成任何人 30 秒能复算的命令（原来要读 900 行 C++）。判据：`git clone && python3 -m v41lab selftest` 在无 GPU/无 torch 机器上全绿——本机已验证 20/20。
+
+## 2. 删掉一半代码保留功能
+
+**审视过，不删。** 全部 671 行里：公式实现 ~200 行、自测 ~70 行、单测 ~120 行、CLI ~110 行、README/pyproject/LICENSE ~170 行。可砍的是 CLI 的 markdown 输出分支（~10 行）与 dataclass 包装（~30 行），但前者是用户明确要的「JSON+Markdown+退出码」，后者让 JSON 字段有单一出处。测试占 28%，删测试凑「一半」违反反造假约束。结论：当前体量已是该功能的最小完整形态。
+
+## 3. 边界与漏洞
+
+- **已证实并防住**：`block_size % ratio != 0` → exit 2（实测 bad_ratio_rc=2）；window≤0、chunk 越界、position 越界均抛错非静默。
+- **已证实的语义陷阱写进了测试**：完全早于 keep 区的 chunk 仍保留 1 个占位 token（`compact_chunk_guard_19`）；mask 不减 query 行数（README/assumptions 明示）。
+- **诚实标注的缺口**：`kv-layout` 只算 SWA state slot + 统一 ratio 的 paged block，不含压缩 state 张量与 index KV——JSON 的 `assumptions` 数组明说，不冒充完整布局。
+- **未测**：与生产 C++ 的对拍（本机无 SM100）；`pip install -e .` 的 console script 入口（只测了 `python3 -m`）。
+- **修过的真 bug**：初版 `layout_defaults` 自测用了默认 backtracking=0 却断言 213888（那是 backtracking=7 的值），首跑即红，改为显式传参后绿——自测确实能失败，不是装饰。
+
+## 4. 假设无限时间重审方案
+
+最优形态不是加更多命令，而是**每条公式带「来源锚点 + 独立对拍」**：现在 provenance 写在 README，下一步应把 `path:line` 放进每个函数的 docstring，并在有 SM100 时用真实 DeepInfer 输出做 golden-file 对拍。roadmap 三个命令（sparse-cost/dflash/so-fork）各自先写命名检查再实现，宁慢勿虚。当前不做：不引入 numpy/torch「顺便加速」，那会破坏零依赖卖点。
+
+## 5. 顶级工程师打磨一遍
+
+已做的打磨：错误类型分化（LayoutError/YocoError）、fail-closed 退出码（0/1/2）、JSON assumptions 显式声明口径、selftest 每检查一行 PASS 且计数=实际行数（符合 L-ops-1263 约定）、README 给逐字可跑的复现命令。还欠的：CI workflow（GitHub Actions 跑 unittest+selftest）尚未建；type hints 已全但没跑 mypy。这两项列入待办，不冒充已完成。
+
+## 待办
+
+- [ ] 加 GitHub Actions CI（unittest + selftest，双 Python 版本）
+- [ ] `pip install -e .` 后验证 `v41lab` console script
+- [ ] roadmap：sparse-cost / dflash / so-fork（各带命名检查）
+- [ ] 有 SM100 时与生产实现对拍 golden files
