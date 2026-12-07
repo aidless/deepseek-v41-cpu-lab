@@ -14,6 +14,9 @@ SOURCE = Path(
 
 
 def _copy_source(tmp: Path) -> Path:
+    if not SOURCE.is_dir():
+        import unittest
+        raise unittest.SkipTest("DeepInfer checkout not present (CI)")
     # Copy only the four files we read; init a git repo so _head() works.
     dst = tmp / "DeepInfer"
     for rel in (
