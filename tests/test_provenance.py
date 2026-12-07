@@ -30,6 +30,7 @@ def _copy_source(tmp: Path) -> Path:
         "csrc/engine/input_metadata/prepare_tensor_input_v4.cpp",
         "deepinfer/worker/cache_engine.py",
         "deepinfer/structure_output/matcher.py",
+        "deepinfer/model_executor/layers/tilelang_ops/random_sampling.py",
     ):
         p = dst / rel
         p.parent.mkdir(parents=True, exist_ok=True)
@@ -53,7 +54,7 @@ class ProvenanceTests(unittest.TestCase):
             self.skipTest("DeepInfer checkout not present")
         result = provenance.run(str(SOURCE))
         self.assertEqual(result["status"], "PASS", result["failed"])
-        self.assertEqual(len(result["checks"]), 10)
+        self.assertEqual(len(result["checks"]), 13)
 
     def test_missing_source_blocked(self):
         with self.assertRaises(provenance.SourceBlocked):

@@ -134,3 +134,28 @@
 
 ## 5. 顶级工程师打磨一遍
 已做：workflow 加 `schedule` + `workflow_dispatch`；独立 `provenance` job 拉 pinned 源并跑真实门 + tamper 反证；README 加“Continuous drift detection”段；test job 改名为 BLOCKED 断言；本地 80 单测/51 自测/mypy strict 绿；报告 8 节含 provenance。欠：CI 实跑绿（推送后验证）。
+
+---
+
+# 第六轮迭代（2026-12-07，对拍扩展到 V3.2 sparse kernel + DFlash sampler）
+
+## 1. 性能 ×100
+不适用，不假报。本轮仍是证伪能力：对拍从 10 项扩到 **27 项**（+6 V3.2 配置、+6 FlashMLA PR #98 topk 契约、+2 DeepGEMM PR #200 logits 分配、+3 DFlash p_star/accepted/heights）。收益=审计报告里「谁真只算 top-k」的结论也进每日门；判据=`v41lab provenance --source … --v32 … --flashmla … --deepgemm …` 输出 PASS + 27 checks。
+
+## 2. 删掉一半代码保留功能
+不删。四组检查各自独立：V3.2 常量（成本模型底数）、FlashMLA（真稀疏证据）、DeepGEMM（稠密 logits 证据）、DFlash（采样公式）；删任一组就有一份报告的结论失去每日守护。
+
+## 3. 边界与漏洞
+- 已防：可选源缺失 → `skipped_sources` 且不静默 PASS；CI 设 `V41LAB_REQUIRE_SOURCES=1` 时缺 checkout 直接 fail；四源 HEAD 各自断言；四类篡改（index_topk、topk 对齐、logits 分配、p_star）各有反证。
+- 修过：`_mk_row` 缺返回注解（mypy）；`torch.empty` 与源码 `torch::empty` 前缀不匹配导致假 DRIFT；test_provenance 仍断言 10 项、fixture 未含 random_sampling.py。
+- 未测：CI 上 FlashMLA/DeepGEMM 的 PR-head SHA 是否仍可从主仓 shallow fetch（推送后验证）。
+
+## 4. 假设无限时间重审方案
+最优是让 `provenance` 直接 `git clone` 四个源（自包含），现在靠调用方传路径——因为 v41lab 的卖点是零依赖/只读，自己 clone 会引入网络与磁盘副作用。次优是 `--all-pins` 从一份 JSON 读四个 SHA，当前硬编码在 CI 与测试常量里，两处漂移风险已知但由 CI 断言兜底。
+
+## 5. 顶级工程师打磨一遍
+已做：27 项检查分四个 section、可选源 env/CLI 双通道、report 自动带 extras、CI 四源 checkout + pin 断言 + tamper 双套件、README 命令示例、selftest 52、85 单测、mypy strict 0 error、五问登记。欠：CI 实跑绿。
+
+## 待办（本轮新增）
+- [ ] 把四个 pin 收敛到 `pins.json`，CI 与测试共用一份
+- [ ] 对拍再扩到 sampler 的 RNG/seed 语义（需要更多锚点）

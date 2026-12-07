@@ -17,8 +17,8 @@ Companion to the source-level review at [aidless/deepseek-ai-source-review](http
 | `v41lab so-fork` | structured-output fork probe | reproduces `copy_without_status()` losing trigger progress / matcher count / history; shows the child silently restarts the grammar and deep rollback fails |
 | `v41lab report` | one-page evidence | self-contained HTML (or Markdown) with all 8 commands, assumptions, commands, and BLOCKED reasons |
 | `v41lab xgrammar-probe` | real xgrammar SO fork probe | optional dependency: shows `copy_without_status` child mask `[0]` vs native `fork()` `[1,3]`; SKIPPED if xgrammar absent |
-| `v41lab provenance` | source drift gate | reads pinned DeepInfer source, verifies byte profiles / ratio guards / align formula / fork field copy; DRIFT exit 1, missing source BLOCKED exit 3 |
-| `v41lab selftest` | built-in checks | 51 named checks, one PASS line each, non-zero exit on any failure |
+| `v41lab provenance` | source drift gate | reads pinned DeepInfer source (10 checks) and, when `--v32/--flashmla/--deepgemm` are given, the V3.2 config + PR #98 sparse kernels + PR #200 logits + DFlash sampler (27 checks total); DRIFT exit 1, missing source BLOCKED exit 3 |
+| `v41lab selftest` | built-in checks | 52 named checks, one PASS line each, non-zero exit on any failure |
 
 ## Continuous drift detection
 
@@ -26,10 +26,23 @@ Companion to the source-level review at [aidless/deepseek-ai-source-review](http
 and daily at 03:17 UTC (plus manual `workflow_dispatch`). The job fetches the
 pinned DeepInfer commit `68f0edbe7f273b2465303b014a5b763b0d3643df` into
 `DeepInfer/`, asserts the checkout HEAD, runs `v41lab provenance` (PASS only),
-then runs the tamper suite (`tests/test_provenance.py`): mutating a byte profile,
-a ratio guard, the alignment formula, or the fork field copy must each produce
-DRIFT. If a future formula change lands upstream, flip `--expect-commit` in a
-deliberate commit rather than letting the daily job go red unexplained.
+then runs the tamper suite (`tests/test_provenance.py`). The same job also
+fetches the three sparse-attention inputs — DeepSeek-V3.2-Exp `87e509a2`,
+FlashMLA PR #98 `3969f20b`, DeepGEMM PR #200 `7c95b14a` — and runs the extra
+sections (`tests/test_provenance_extra.py`): mutating `index_topk`, the
+`topk % (2*B_TOPK)` alignment, a `torch::empty` logits allocation, or the
+`p_star` line must each produce DRIFT. If a future formula change lands
+upstream, flip the pin in a deliberate commit rather than letting the daily job
+go red unexplained.
+
+```bash
+W=$PWD/..   # sibling research workspace
+v41lab provenance --source $W/notes/deepseek-ai-deep/repos/DeepInfer \
+  --v32 $W/notes/deepseek-ai-deep/repos/DeepSeek-V3.2-Exp \
+  --flashmla $W/.agent-memory/assets/notes/deepseek-ai-deep/pr-audit/FlashMLA-pr98 \
+  --deepgemm $W/.agent-memory/assets/notes/deepseek-ai-deep/pr-audit/DeepGEMM-pr200
+# => PASS, 27 checks
+```
 
 Every command prints JSON (or `--format markdown`) and exits non-zero on invalid input — fail-closed by default.
 

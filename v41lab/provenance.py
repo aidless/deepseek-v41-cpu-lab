@@ -22,12 +22,17 @@ import ast
 import json
 import re
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from .kv_layout import BYTES_PER_TOKEN, STATE_ALIGN
 
 EXPECTED_COMMIT = "68f0edbe7f273b2465303b014a5b763b0d3643df"
+
+# Module-level bookkeeping so the section helpers can find their own trees.
+# `run()` fills this in; tests never see a populated map unless run() filled it.
+_SOURCES: dict[str, str] = {}
 
 
 class SourceBlocked(RuntimeError):
@@ -80,15 +85,83 @@ def _byte_profiles(text: str) -> dict[str, dict[str, Any]]:
     return found
 
 
-def _checks(root: Path) -> list[dict[str, Any]]:
-    rows: list[dict[str, Any]] = []
-
+def _mk_row(rows: list[dict[str, Any]]) -> Callable[..., None]:
     def row(name: str, source: str, actual: Any, expected: Any, ok: bool | None = None) -> None:
         rows.append({
             "name": name, "source": source,
             "actual": actual, "expected": expected,
             "status": "PASS" if (actual == expected if ok is None else ok) else "DRIFT",
         })
+    return row
+
+
+def _v32_checks(rows: list[dict[str, Any]]) -> None:
+    """V3.2 config constants the cost model is built from (AST on JSON)."""
+    row = _mk_row(rows)
+    text = _read(Path(_SOURCES["v32"]), "inference/config_671B_v3.2.json")
+    import json as _json
+
+    cfg = _json.loads(text)
+    for name, want in (
+        ("n_heads", 128), ("kv_lora_rank", 512), ("qk_rope_head_dim", 64),
+        ("index_n_heads", 64), ("index_head_dim", 128), ("index_topk", 2048),
+    ):
+        row(f"v32.{name}", f"config_671B_v3.2.json:{name}", cfg.get(name, "<missing>"), want)
+
+
+def _flashmla_checks(rows: list[dict[str, Any]]) -> None:
+    """PR #98 sparse kernels: block sizes, alignment, causal contract."""
+    row = _mk_row(rows)
+    fwd = _read(Path(_SOURCES["flashmla"]), "csrc/sm90/prefill/sparse/fwd.cu")
+    cfg = _read(Path(_SOURCES["flashmla"]), "csrc/sm90/decode/sparse_fp8/components/config.h")
+    dec = _read(Path(_SOURCES["flashmla"]), "csrc/sm90/decode/sparse_fp8/splitkv_mla.cu")
+    iface = _read(Path(_SOURCES["flashmla"]), "flash_mla/flash_mla_interface.py")
+
+    m = re.search(r"constexpr int B_TOPK = (\d+);", fwd)
+    row("flashmla.b_topk", "fwd.cu:B_TOPK",
+        int(m.group(1)) if m else "<missing>", 64)
+    m = re.search(r"TOPK_BLOCK_SIZE = (\d+);", cfg)
+    row("flashmla.decode_topk_block", "components/config.h:TOPK_BLOCK_SIZE",
+        int(m.group(1)) if m else "<missing>", 64)
+    row("flashmla.prefill_align", "fwd.cu::run_fwd_kernel",
+        "params.topk % (2*B_TOPK) == 0" in fwd, True)
+    row("flashmla.decode_align", "splitkv_mla.cu::run_flash_splitkv_mla_fp8_sparse_kernel",
+        "params.topk % TOPK_BLOCK_SIZE == 0" in dec, True)
+    row("flashmla.sparse_causal_false", "flash_mla_interface.py::flash_mla_with_kvcache",
+        'assert causal == False, "causal must be `false` if sparse attention is enabled."' in iface, True)
+    m = re.search(r"const int num_topk_blocks = params\.topk / B_TOPK;", fwd)
+    row("flashmla.num_topk_blocks", "fwd.cu::num_topk_blocks", m is not None, True)
+
+
+def _deepgemm_checks(rows: list[dict[str, Any]]) -> None:
+    """PR #200 indexer logits: dense full-range + paged, never top-k fused."""
+    row = _mk_row(rows)
+    att = _read(Path(_SOURCES["deepgemm"]), "csrc/apis/attention.hpp")
+    for name, needle in (
+        ("dense_logits_full", "torch::empty({aligned_seq_len, aligned_seq_len_kv}"),
+        ("paged_logits_full", "torch::empty({batch_size * next_n, aligned_max_context_len}"),
+    ):
+        row(f"deepgemm.{name}", "attention.hpp::logits allocation", needle in att, True)
+
+
+def _dflash_checks(rows: list[dict[str, Any]]) -> None:
+    """DFlash rejection sampler: the exact formulas v41lab.dflash mirrors."""
+    row = _mk_row(rows)
+    rs = _read(
+        Path(_SOURCES["deepinfer"]),
+        "deepinfer/model_executor/layers/tilelang_ops/random_sampling.py",
+    )
+    for name, needle in (
+        ("p_star", "p_star = zq * torch.where(x < 0, 0, p.gather(1, safe_x[:, None]).squeeze(1))"),
+        ("accepted", "accepted = s < p_star"),
+        ("heights", "heights = zq[:, None] * p_ordered.cumsum(dim=-1) - zp[:, None] * q_ordered.cumsum(dim=-1)"),
+    ):
+        row(f"dflash.{name}", "random_sampling.py", needle in rs, True)
+
+
+def _checks(root: Path) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    row = _mk_row(rows)
 
     cc = _read(root, "deepinfer/model_executor/layers/tilelang_ops/cache_common.py")
     profiles = _byte_profiles(cc)
@@ -129,15 +202,60 @@ def _checks(root: Path) -> list[dict[str, Any]]:
     row("fork.progress_dropped", "matcher.py::copy_without_status",
         sorted(copied & progress), [], ok=not (copied & progress))
 
+    if "v32" in _SOURCES:
+        _v32_checks(rows)
+    if "flashmla" in _SOURCES:
+        _flashmla_checks(rows)
+    if "deepgemm" in _SOURCES:
+        _deepgemm_checks(rows)
+    _dflash_checks(rows)
+
     return rows
 
 
-def run(source: str, expect_commit: str = EXPECTED_COMMIT) -> dict[str, Any]:
+def _head_of(root: Path) -> str:
+    return _head(root)
+
+
+EXTRA_ENV = {
+    "flashmla": "V41LAB_FLASHMLA_SOURCE",
+    "deepgemm": "V41LAB_DEEPGEMM_SOURCE",
+    "v32": "V41LAB_V32_SOURCE",
+}
+
+
+def extras_from_env() -> dict[str, str]:
+    """Optional sparse-kernel sources are opt-in via explicit env vars."""
+    import os
+
+    return {
+        name: os.environ[var]
+        for name, var in EXTRA_ENV.items()
+        if os.environ.get(var)
+    }
+
+
+def run(
+    source: str,
+    expect_commit: str = EXPECTED_COMMIT,
+    extra_sources: dict[str, str] | None = None,
+) -> dict[str, Any]:
     root = Path(source).resolve()
     if not root.is_dir():
         raise SourceBlocked(f"source directory not found: {source}")
     head = _head(root)
     commit_ok = head.startswith(expect_commit)
+    _SOURCES["deepinfer"] = str(root)
+    skipped: list[str] = []
+    for name, path in (extra_sources or {}).items():
+        p = Path(path)
+        if p.is_dir():
+            try:
+                _SOURCES[name] = str(p.resolve())
+            except (OSError, ValueError) as exc:
+                skipped.append(f"{name}={path} ({exc})")
+        else:
+            skipped.append(f"{name}={path}")
     rows = _checks(root)
     if not commit_ok:
         rows.append({
@@ -148,11 +266,15 @@ def run(source: str, expect_commit: str = EXPECTED_COMMIT) -> dict[str, Any]:
     return {
         "status": "PASS" if not failed else "DRIFT",
         "source": str(root), "head": head, "expected_commit": expect_commit,
-        "checks": rows, "failed": failed,
+        "checks": rows, "failed": failed, "skipped_sources": skipped,
+        "extra_commits": {
+            name: _head(Path(p)) for name, p in _SOURCES.items() if name != "deepinfer"
+        },
         "assumptions": [
             "read-only text/AST parsing; no imports from the source tree",
             "SF element size is 1 byte for both ue8m0 and e4m3 in these profiles",
             "fork progress fields are exactly the 4 fields tracked by v41lab.so_fork",
+            "FlashMLA/DeepGEMM/V3.2 sections run only when their checkout is provided",
         ],
     }
 
@@ -161,8 +283,13 @@ def register(sub: Any) -> None:
     import argparse
 
     def cmd(args: argparse.Namespace) -> int:
+        extra = extras_from_env()
+        for name in ("flashmla", "deepgemm", "v32"):
+            value = getattr(args, name, None)
+            if value:
+                extra[name] = value
         try:
-            payload = run(args.source, args.expect_commit)
+            payload = run(args.source, args.expect_commit, extra)
         except (SourceBlocked, ValueError, OSError) as exc:
             print(json.dumps({"status": "BLOCKED", "reason": str(exc)}, ensure_ascii=False, indent=2))
             return 3
@@ -179,4 +306,7 @@ def register(sub: Any) -> None:
     sp.add_argument("--source", required=True, help="path to a DeepInfer checkout")
     sp.add_argument("--expect-commit", default=EXPECTED_COMMIT)
     sp.add_argument("--format", choices=("json", "markdown"), default="json")
+    sp.add_argument("--flashmla", help="FlashMLA PR #98 checkout (or $V41LAB_FLASHMLA_SOURCE)")
+    sp.add_argument("--deepgemm", help="DeepGEMM PR #200 checkout (or $V41LAB_DEEPGEMM_SOURCE)")
+    sp.add_argument("--v32", help="DeepSeek-V3.2-Exp checkout (or $V41LAB_V32_SOURCE)")
     sp.set_defaults(func=cmd)

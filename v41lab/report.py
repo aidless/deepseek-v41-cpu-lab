@@ -26,6 +26,35 @@ DEFAULT_SOURCE = Path(
     "notes/deepseek-ai-deep/repos/DeepInfer"
 ).resolve()
 
+# Optional sparse-kernel sources; report degrades to the DeepInfer section only
+# when they are absent (never fails the report).  CI sets the same env vars.
+_EXTRA_CANDIDATES = {
+    "flashmla": ("notes/deepseek-ai-deep/pr-audit/FlashMLA-pr98",
+                 ".agent-memory/assets/notes/deepseek-ai-deep/pr-audit/FlashMLA-pr98"),
+    "deepgemm": ("notes/deepseek-ai-deep/pr-audit/DeepGEMM-pr200",
+                 ".agent-memory/assets/notes/deepseek-ai-deep/pr-audit/DeepGEMM-pr200"),
+    "v32": ("notes/deepseek-ai-deep/repos/DeepSeek-V3.2-Exp",),
+}
+
+
+def _default_extras() -> dict[str, str]:
+    import os
+
+    from .provenance import EXTRA_ENV
+
+    found: dict[str, str] = {}
+    for name, candidates in _EXTRA_CANDIDATES.items():
+        env = os.environ.get(EXTRA_ENV[name])
+        if env and Path(env).is_dir():
+            found[name] = env
+            continue
+        for rel in candidates:
+            p = Path(rel)
+            if p.is_dir():
+                found[name] = str(p.resolve())
+                break
+    return found
+
 
 @dataclass
 class Section:
@@ -123,7 +152,7 @@ def collect() -> list[Section]:
     try:
         from .provenance import EXPECTED_COMMIT, run as provenance_run
 
-        prov = provenance_run(str(DEFAULT_SOURCE)) if DEFAULT_SOURCE.is_dir() else {
+        prov = provenance_run(str(DEFAULT_SOURCE), extra_sources=_default_extras()) if DEFAULT_SOURCE.is_dir() else {
             "status": "BLOCKED", "reason": "source tree not present",
             "head": "<none>", "expected_commit": EXPECTED_COMMIT,
             "checks": [], "failed": [],

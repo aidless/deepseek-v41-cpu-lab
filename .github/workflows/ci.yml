@@ -75,14 +75,44 @@ jobs:
           path: DeepInfer
           fetch-depth: 1
           persist-credentials: false
-      - name: Assert checkout HEAD matches pin
+      - name: Fetch pinned sparse-kernel inputs
+        uses: actions/checkout@v4
+        with:
+          repository: deepseek-ai/DeepSeek-V3.2-Exp
+          ref: 87e509a2e5a100d221c97df52c6e8be7835f0057
+          path: V32
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: deepseek-ai/FlashMLA
+          ref: 3969f20ba90d1946246ffbc7db48081063802459
+          path: FlashMLA
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: deepseek-ai/DeepGEMM
+          ref: 7c95b14aa4a66edd7b682e5acdde62351ca81197
+          path: DeepGEMM
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Assert every checkout HEAD matches its pin
         run: |
           test "$(git -C DeepInfer rev-parse HEAD)" = "68f0edbe7f273b2465303b014a5b763b0d3643df"
-      - name: Drift gate (must PASS)
-        run: v41lab provenance --source DeepInfer --format markdown
+          test "$(git -C V32 rev-parse HEAD)" = "87e509a2e5a100d221c97df52c6e8be7835f0057"
+          test "$(git -C FlashMLA rev-parse HEAD)" = "3969f20ba90d1946246ffbc7db48081063802459"
+          test "$(git -C DeepGEMM rev-parse HEAD)" = "7c95b14aa4a66edd7b682e5acdde62351ca81197"
+      - name: Drift gate (must PASS, 27 checks)
+        run: |
+          v41lab provenance --source DeepInfer --format markdown \
+            --v32 V32 --flashmla FlashMLA --deepgemm DeepGEMM
       - name: Tamper evidence (mutations must DRIFT)
         env:
           V41LAB_DEEPINFER_SOURCE: DeepInfer
+          V41LAB_FLASHMLA_SOURCE: FlashMLA
+          V41LAB_DEEPGEMM_SOURCE: DeepGEMM
+          V41LAB_V32_SOURCE: V32
+          V41LAB_REQUIRE_SOURCES: "1"
         run: |
-          python -m pip install -q mypy
-          PYTHONPATH=.:tests python3 -m unittest test_provenance -v
+          PYTHONPATH=.:tests python3 -m unittest test_provenance test_provenance_extra -v
