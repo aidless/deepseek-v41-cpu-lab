@@ -111,5 +111,26 @@
 已做：TDD 反证 5 条 + real PASS；只读源码（无 import torch）；exit 0/1/3 三态；命名自测 51；80 单测；mypy strict 15 files 0 error；README/CI/report 全同步。还欠：CI 定时拉源码 job。列入待办。
 
 ## 待办（本轮新增）
-- [ ] CI 加每日 job 拉 DeepInfer pinned commit 跑 provenance（需网络，谨慎）
+- [x] CI 加每日 job 拉 DeepInfer pinned commit 跑 provenance（需网络，谨慎）
 - [ ] 对拍扩展到 V3.2 sparse kernel 与 sampler 常量
+
+---
+
+# 第五轮迭代（2026-12-07，CI 每日对拍）
+
+## 1. 性能 ×100
+不适用，不假报。真实收益是把「发现上游漂移」从人工想起来跑变成每天 03:17 UTC 自动跑 + 每次 push/PR 跑；判据是 workflow 文件含 `schedule.cron`、`provenance` job、pin HEAD 断言、tamper 反证，CI 双版本+runs-on 实测绿。
+
+## 2. 删掉一半代码保留功能
+不删。保留 test job 的 `/nonexistent` BLOCKED 断言（证明缺源不静默 PASS）与独立 provenance job 的真实源码 PASS——两者测的是不同承诺，删一就缺一类。
+
+## 3. 边界与漏洞
+- 已防：CI job 显式 `test "$(git -C DeepInfer rev-parse HEAD)" = <pin>`，fetch 失败/错 commit 立即红；tamper 四项各一条反证；`V41LAB_DEEPINFER_SOURCE` env 可配，CI 无本地 checkout 时不误 skip（job 内先 fetch 再跑）。
+- 修过：`tests/test_provenance.py` 的 SOURCE 曾硬编码本机路径导致 CI 必红；改为 env 优先 + 默认本地路径。
+- 未测：GitHub Actions 上 `actions/checkout@v4` 对 `deepseek-ai/DeepInfer` pinned SHA 的 shallow fetch 是否受 rate limit（推送后 CI 实跑验证）。
+
+## 4. 假设无限时间重审方案
+最优是不 pin 固定 commit 而每日拉 `main` 自动重算「本仓公式是否仍命中当前源码」；当前 pin 是刻意选择：pin 让每日红只可能是源码被篡改/仓库被攻击，而上游正常演进不会误报。代价是上游改公式需要人工更新 pin 并发版——已在 README 写明，避免「每日无理由红」。
+
+## 5. 顶级工程师打磨一遍
+已做：workflow 加 `schedule` + `workflow_dispatch`；独立 `provenance` job 拉 pinned 源并跑真实门 + tamper 反证；README 加“Continuous drift detection”段；test job 改名为 BLOCKED 断言；本地 80 单测/51 自测/mypy strict 绿；报告 8 节含 provenance。欠：CI 实跑绿（推送后验证）。

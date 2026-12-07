@@ -15,10 +15,21 @@ Companion to the source-level review at [aidless/deepseek-ai-source-review](http
 | `v41lab crosscheck` | block-model alignment with [paged-kv](https://github.com/aidless/paged-kv) | 1,459 slot-arithmetic checks across (block_size, ratio, position); optionally runs paged-kv's own C++ suites (74 + 133 checks) |
 | `v41lab dflash` | DFlash speculative sampling | exact `min(1,p/q)` acceptance, residual `norm(max(0,p−q))` rejection, heights CDF, and the marginal-equals-target identity (rational arithmetic, no float tolerance) |
 | `v41lab so-fork` | structured-output fork probe | reproduces `copy_without_status()` losing trigger progress / matcher count / history; shows the child silently restarts the grammar and deep rollback fails |
-| `v41lab report` | one-page evidence | self-contained HTML (or Markdown) with all 7 commands, assumptions, commands, and BLOCKED reasons |
+| `v41lab report` | one-page evidence | self-contained HTML (or Markdown) with all 8 commands, assumptions, commands, and BLOCKED reasons |
 | `v41lab xgrammar-probe` | real xgrammar SO fork probe | optional dependency: shows `copy_without_status` child mask `[0]` vs native `fork()` `[1,3]`; SKIPPED if xgrammar absent |
 | `v41lab provenance` | source drift gate | reads pinned DeepInfer source, verifies byte profiles / ratio guards / align formula / fork field copy; DRIFT exit 1, missing source BLOCKED exit 3 |
-| `v41lab selftest` | built-in checks | 50 named checks, one PASS line each, non-zero exit on any failure |
+| `v41lab selftest` | built-in checks | 51 named checks, one PASS line each, non-zero exit on any failure |
+
+## Continuous drift detection
+
+`.github/workflows/ci.yml` runs a dedicated `provenance` job on every push/PR
+and daily at 03:17 UTC (plus manual `workflow_dispatch`). The job fetches the
+pinned DeepInfer commit `68f0edbe7f273b2465303b014a5b763b0d3643df` into
+`DeepInfer/`, asserts the checkout HEAD, runs `v41lab provenance` (PASS only),
+then runs the tamper suite (`tests/test_provenance.py`): mutating a byte profile,
+a ratio guard, the alignment formula, or the fork field copy must each produce
+DRIFT. If a future formula change lands upstream, flip `--expect-commit` in a
+deliberate commit rather than letting the daily job go red unexplained.
 
 Every command prints JSON (or `--format markdown`) and exits non-zero on invalid input — fail-closed by default.
 

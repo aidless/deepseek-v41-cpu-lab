@@ -3,6 +3,10 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Daily 03:17 UTC — catches upstream drift even with no commits here.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
 
 jobs:
   test:
@@ -35,7 +39,9 @@ jobs:
           v41lab dflash --p 5,2,3 --q 1,4,5 --outside 2
           v41lab report --format markdown
           pip install xgrammar && v41lab xgrammar-probe
-      - name: Provenance gate (source drift) is opt-in
+      # Provenance against the pinned DeepInfer source runs in its own job below;
+      # on Python 3.10 we only verify the BLOCKED contract (missing source).
+      - name: Provenance gate (missing source => BLOCKED)
         run: |
           set +e
           v41lab provenance --source /nonexistent > /dev/null
@@ -50,3 +56,33 @@ jobs:
           set -e
           test "$rc" -eq 3
           python -c "import json; d=json.load(open('golden.json')); assert d['status']=='BLOCKED', d"
+
+  provenance:
+    name: provenance (pinned DeepInfer)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install package
+        run: pip install -e .
+      - name: Fetch pinned DeepInfer source
+        uses: actions/checkout@v4
+        with:
+          repository: deepseek-ai/DeepInfer
+          ref: 68f0edbe7f273b2465303b014a5b763b0d3643df
+          path: DeepInfer
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Assert checkout HEAD matches pin
+        run: |
+          test "$(git -C DeepInfer rev-parse HEAD)" = "68f0edbe7f273b2465303b014a5b763b0d3643df"
+      - name: Drift gate (must PASS)
+        run: v41lab provenance --source DeepInfer --format markdown
+      - name: Tamper evidence (mutations must DRIFT)
+        env:
+          V41LAB_DEEPINFER_SOURCE: DeepInfer
+        run: |
+          python -m pip install -q mypy
+          PYTHONPATH=.:tests python3 -m unittest test_provenance -v

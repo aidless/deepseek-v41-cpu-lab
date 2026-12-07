@@ -1,5 +1,5 @@
 """Tests for the source-drift gate. Every check is named and printed."""
-import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -8,8 +8,14 @@ from pathlib import Path
 
 from v41lab import provenance
 
+# CI sets this to the freshly-fetched pinned checkout; local runs default to
+# the sibling research workspace when present.  Missing => tests skip, never
+# silently pass: the CI job has an explicit "source present" assertion.
 SOURCE = Path(
-    "/home/liuzewen/dsh-workspace/notes/deepseek-ai-deep/repos/DeepInfer"
+    os.environ.get(
+        "V41LAB_DEEPINFER_SOURCE",
+        "/home/liuzewen/dsh-workspace/notes/deepseek-ai-deep/repos/DeepInfer",
+    )
 )
 
 
