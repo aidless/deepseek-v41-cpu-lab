@@ -13,7 +13,9 @@ Companion to the source-level review at [aidless/deepseek-ai-source-review](http
 | `v41lab sparse-cost` | V3.2 DSA attention cost | dense vs top-k sparse vs indexer FLOPs at 8K/32K/128K; matches the audit report table within 1.5%; indexer stays O(n²) and dominates at 131K |
 | `v41lab golden` | production-vs-reference framework | compares a real DeepInfer golden JSON against the CPU reference; **BLOCKED (exit 3)** when SM100/nvcc/golden file is missing — never a fake PASS |
 | `v41lab crosscheck` | block-model alignment with [paged-kv](https://github.com/aidless/paged-kv) | 1,459 slot-arithmetic checks across (block_size, ratio, position); optionally runs paged-kv's own C++ suites (74 + 133 checks) |
-| `v41lab selftest` | built-in checks | 42 named checks, one PASS line each, non-zero exit on any failure |
+| `v41lab dflash` | DFlash speculative sampling | exact `min(1,p/q)` acceptance, residual `norm(max(0,p−q))` rejection, heights CDF, and the marginal-equals-target identity (rational arithmetic, no float tolerance) |
+| `v41lab so-fork` | structured-output fork probe | reproduces `copy_without_status()` losing trigger progress / matcher count / history; shows the child silently restarts the grammar and deep rollback fails |
+| `v41lab selftest` | built-in checks | 48 named checks, one PASS line each, non-zero exit on any failure |
 
 Every command prints JSON (or `--format markdown`) and exits non-zero on invalid input — fail-closed by default.
 
@@ -23,8 +25,8 @@ Every command prints JSON (or `--format markdown`) and exits non-zero on invalid
 git clone https://github.com/aidless/deepseek-v41-cpu-lab.git
 cd deepseek-v41-cpu-lab
 
-python3 -m v41lab selftest                       # 42 checks
-python3 -m unittest discover -s tests            # 43 unit tests
+python3 -m v41lab selftest                       # 48 checks
+python3 -m unittest discover -s tests            # 60 unit tests
 python3 -m v41lab kv-layout --backtracking 7     # ring=135, state slot=213,888 B
 python3 -m v41lab yoco --length 16 --keep 5      # compact keeps [11..15]
 python3 -m v41lab yoco --length 40 --keep 5 --chunk-start 16 --chunk-len 4
@@ -32,6 +34,8 @@ python3 -m v41lab yoco --length 40 --keep 5 --chunk-start 16 --chunk-len 4
 python3 -m v41lab sparse-cost                    # 8K/32K/128K FLOPs table
 python3 -m v41lab golden --list                  # cases + how to produce goldens
 python3 -m v41lab crosscheck --paged-kv-repo ../paged-kv   # + C++ suites
+python3 -m v41lab dflash --p 5,2,3 --q 1,4,5     # 3/5 expected acceptance
+python3 -m v41lab so-fork                        # child_progress=0, rollback fails
 ```
 
 No install step needed; `pip install -e .` is optional (adds the `v41lab` console script).
@@ -60,7 +64,7 @@ Full audit reports (with `path:line` anchors and CPU evidence) live in the compa
 
 ## Roadmap (not yet implemented)
 
-`dflash` (p/q acceptance + residual rejection), `so-fork` (structured-output fork state-loss probe). Each will ship with its own named checks before landing. SM100 golden files remain BLOCKED until real hardware is available — the framework reports that honestly (exit 3).
+SM100 golden files remain BLOCKED until real hardware is available — the framework reports that honestly (exit 3). Next candidates: DFlash tree-search variant of `dflash`, and a `--matrix` mode that renders all command outputs as one Markdown table.
 
 ## License
 

@@ -34,3 +34,30 @@
 - [ ] `pip install -e .` 后验证 `v41lab` console script
 - [ ] roadmap：sparse-cost / dflash / so-fork（各带命名检查）
 - [ ] 有 SM100 时与生产实现对拍 golden files
+
+---
+
+# 第二轮迭代（2026-12-06，dflash + so-fork）
+
+## 1. 性能 ×100
+不适用，不假报。dflash 的 `marginal_equals_target` 对 3 词表要枚举 `Zp·Zq` 个 draw，是**故意穷举**（证明恒等式），不是采样器；生产路径 O(vocab)。可测指标只有「自测墙钟」：48 项 ~0.08s，60 个单测 ~0.10s，瓶颈是解释器启动。没有 100× 空间。
+
+## 2. 删掉一半代码保留功能
+审视后不删。dflash 的 `heights_cdf` 与 `sweep_rejection` 在功能上可由 `marginal_equals_target` 内部重写，但它们是**可独立引用的教学/对拍单元**，删了会让「拒绝采样怎么工作」无法单点验证。so-fork 的 `copy_with_state` 是修复方向的可执行反例，不是死代码。当前总量 ~900 行，仍是该功能的最小完整形态。
+
+## 3. 边界与漏洞
+- 已防：`s` 越界、零 draft 权重、p==q 残差未定义、负权重、空分布全部抛 `DflashError`；so-fork 明确「definition 保留 / progress 重置」两平面。
+- 已诚实标注：dflash 只覆盖 `x>=0`，`x=-1` outside-mass 路径未建模；CUDA 用定点+树搜索，本库用精确有理数，**不是** kernel 的性能等价物；so-fork 是状态记录复现，不是跑真实 xgrammar。
+- 修过的真 bug：so_fork 重名 dataclass 导致 `copy_without_status` 引用旧类（运行时静默错类），已删重复定义——这类错误单测不一定抓到，靠 mypy strict 暴露。
+- 未测：`--s` 只用于展示，未做 CLI 级 fuzz；xgrammar 真实回滚仍只在审计报告的 CPU 探针里。
+
+## 4. 假设无限时间重审方案
+最优不是继续加命令，而是把「可复算证据」做成**一条命令产出全部 JSON + 一个 HTML 对照页**。当前 5 命令各输出各的，读者要自己拼。下一步应加 `v41lab report --out docs/evidence.html`，把 kv/yoco/sparse/golden/crosscheck/dflash/so-fork 的结果与假设渲染成单页——但这是新功能，不在本轮范围。
+
+## 5. 顶级工程师打磨一遍
+已做：mypy strict 0 error、48 项命名自测每行 PASS 且计数=行数、60 单测、CI 加 strict type check 与两命令冒烟、README 命令表与计数同步、失败路径 exit 2/3 分流。还欠：`--s` 的 fuzz、dflash 的 outside-mass 建模、so-fork 接真实 xgrammar。均列入待办，不冒充完成。
+
+## 待办（本轮新增）
+- [ ] dflash 支持 `x=-1` outside mass
+- [ ] `v41lab report` 单页证据渲染
+- [ ] so-fork 接真实 xgrammar（需 CPU 版）

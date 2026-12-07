@@ -30,8 +30,8 @@ class CliTests(unittest.TestCase):
     def test_selftest(self):
         rc, out = run(["selftest"])
         self.assertEqual(rc, 0)
-        self.assertIn("selftest OK (42 checks)", out)
-        self.assertEqual(out.count("PASS "), 42)
+        self.assertIn("selftest OK (48 checks)", out)
+        self.assertEqual(out.count("PASS "), 48)
 
     def test_crosscheck_json(self):
         rc, out = run(["crosscheck"])

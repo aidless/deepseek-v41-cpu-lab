@@ -136,8 +136,11 @@ def _crosscheck(args: argparse.Namespace) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
+    from . import extra_cli
+
     parser = argparse.ArgumentParser(prog="v41lab", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
+    extra_cli.register(sub)
 
     kv = sub.add_parser("kv-layout", help="V4.1 SWA ring and paged block bytes")
     kv.add_argument("--window", type=int, default=128)
@@ -199,7 +202,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        return args.func(args)
+        return int(args.func(args))
     except (ValueError, ZeroDivisionError) as exc:
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 2

@@ -6,6 +6,8 @@ fail loudly; there is no silent skip.
 """
 from __future__ import annotations
 
+from collections.abc import Callable
+
 from .golden import CASES, run_case
 from .paged_crosscheck import slot_grid_checks
 from .kv_layout import (
@@ -17,11 +19,13 @@ from .kv_layout import (
     state_slot_bytes,
     swa_ring_tokens,
 )
+from .dflash import DflashError, marginal_equals_target, residual_distribution
+from .so_fork import DEFINITION_FIELDS, PROGRESS_FIELDS, fork
 from .sparse_cost import CostError, ModelShape, check_against_report, cost_table
 from .yoco import YocoError, compact_cp_rows, compact_plan, mask_visibility
 
 
-def _raises(fn, exc=Exception) -> bool:
+def _raises(fn: Callable[[], object], exc: type[BaseException] = Exception) -> bool:
     try:
         fn()
     except exc:
@@ -29,7 +33,8 @@ def _raises(fn, exc=Exception) -> bool:
     return False
 
 
-CHECKS = [
+Check = tuple[str, Callable[[], bool]]
+CHECKS: list[Check] = [
     ("align_up_71280_to_71296", lambda: align_up(71280, 32) == 71296),
     ("v41_bytes_528", lambda: BYTES_PER_TOKEN["v41"] == 528),
     ("v41_fp4_bytes_288", lambda: BYTES_PER_TOKEN["v41_fp4"] == 288),
@@ -52,8 +57,8 @@ CHECKS = [
     ("layout_defaults", lambda: build_layout(backtracking=7).state_slot_bytes == 213888),
     # sparse-cost: golden values from the audit report §6 (1.5% tolerance)
     *[(name, (lambda ok=ok: ok)) for name, ok in check_against_report()],
-    ("sparse_short_seq_clamps_topk", lambda: cost_table(1024)["keys_per_query_sparse"] == 1024),
-    ("sparse_indexer_dominates_131k", lambda: cost_table(131072)["indexer_dominates"]),
+    ("sparse_short_seq_clamps_topk", lambda: bool(cost_table(1024)["keys_per_query_sparse"] == 1024)),
+    ("sparse_indexer_dominates_131k", lambda: bool(cost_table(131072)["indexer_dominates"])),
     ("sparse_rejects_zero_length", lambda: _raises(lambda: cost_table(0), CostError)),
     ("sparse_rejects_bad_shape", lambda: _raises(lambda: cost_table(8192, ModelShape(n_heads=0)), CostError)),
     # golden framework: honest BLOCKED on this box (no SM100), never fake PASS
@@ -61,6 +66,14 @@ CHECKS = [
     ("golden_case_registered", lambda: "kv_layout" in CASES),
     # paged-kv cross-check: slot arithmetic must agree on the whole grid
     ("paged_slot_grid_all_agree", lambda: all(ok for _, ok in slot_grid_checks())),
+    # dflash: speculative-sampling marginal identity (exact rational arithmetic)
+    ("dflash_marginal_5_2_3_vs_1_4_5", lambda: marginal_equals_target([5, 2, 3], [1, 4, 5])),
+    ("dflash_marginal_3_1_2_4_vs_2_2_2_4", lambda: marginal_equals_target([3, 1, 2, 4], [2, 2, 2, 4])),
+    ("dflash_marginal_1_9_vs_9_1", lambda: marginal_equals_target([1, 9], [9, 1])),
+    ("dflash_residual_sums_to_one", lambda: sum(residual_distribution([5, 2, 3], [1, 4, 5])) == 1),
+    ("dflash_p_equals_q_rejected", lambda: _raises(lambda: residual_distribution([1, 1], [1, 1]), DflashError)),
+    # so-fork: definitions survive, progress is reset (the latent defect)
+    ("so_fork_progress_reset", lambda: _so_fork_progress_reset()),
 ]
 
 
@@ -83,3 +96,24 @@ def run() -> int:
         return 1
     print(f"selftest OK ({len(CHECKS)} checks)")
     return 0
+
+
+def _so_fork_progress_reset() -> bool:
+    """Parent has progress; the child must lose it while keeping definitions."""
+    from .so_fork import SoMatcherState
+
+    parent = SoMatcherState(
+        grammar=("json",), eos_token_id=99, mask_after_eos=(1,),
+        trigger_tokens=(7,), bound_token_id=42,
+        trigger_progress=1, progress_history=[0, 1], tokens_in_matcher=3,
+        tokens_after_bound=2,
+    )
+    child, report = fork(parent)
+    definitions_kept = all(report["definition_fields_kept"].values())
+    progress_lost = (
+        child.trigger_progress == 0
+        and child.progress_history == []
+        and child.tokens_in_matcher == 0
+        and child.tokens_after_bound == -1
+    )
+    return bool(definitions_kept and progress_lost)

@@ -23,10 +23,23 @@ Source anchors (DeepSeek-V3.2-Exp @ 87e509a2):
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TypedDict
 
 
 class CostError(ValueError):
     """Invalid cost-model input."""
+
+
+class CostRow(TypedDict):
+    n: int
+    keys_per_query_sparse: int
+    dense_tflop: float
+    sparse_tflop: float
+    indexer_tflop: float
+    sparse_plus_indexer_tflop: float
+    speedup_vs_dense: float
+    indexer_dominates: bool
+    assumptions: list[str]
 
 
 @dataclass(frozen=True)
@@ -64,7 +77,7 @@ def attention_flops(n: int, heads: int, dim_k: int, dim_v: int, keys: int) -> in
     return 2 * heads * n * keys * (dim_k + dim_v)
 
 
-def cost_table(n: int, shape: ModelShape | None = None) -> dict:
+def cost_table(n: int, shape: ModelShape | None = None) -> CostRow:
     """Upper-bound FLOPs for one layer at sequence length n.
 
     dense   : every query attends to all n keys
@@ -117,7 +130,7 @@ def check_against_report(tolerance: float = 0.015) -> list[tuple[str, bool]]:
     results = []
     for n, expected in REPORT_TABLE.items():
         row = cost_table(n)
-        pairs = [
+        pairs: list[tuple[str, float, float]] = [
             ("dense", row["dense_tflop"], expected["dense"]),
             ("sparse", row["sparse_tflop"], expected["sparse"]),
             ("indexer", row["indexer_tflop"], expected["indexer"]),

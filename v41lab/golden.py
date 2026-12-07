@@ -63,19 +63,19 @@ class GoldenCase:
     name: str
     producer: str
     requires: list[Probe]
-    reference: Callable[[], dict]
-    compare: Callable[[dict, dict], list[tuple[str, bool]]]
+    reference: Callable[[], dict[str, object]]
+    compare: Callable[[dict[str, object], dict[str, object]], list[tuple[str, bool]]]
     notes: str = ""
 
 
-def _compare_kv_layout(golden: dict, ref: dict) -> list[tuple[str, bool]]:
+def _compare_kv_layout(golden: dict[str, object], ref: dict[str, object]) -> list[tuple[str, bool]]:
     checks = []
     for key in ("ring_tokens", "state_slot_bytes", "paged_block_bytes"):
         checks.append((key, golden.get(key) == ref.get(key)))
     return checks
 
 
-def _ref_kv_layout() -> dict:
+def _ref_kv_layout() -> dict[str, object]:
     from .kv_layout import build_layout
 
     return build_layout(backtracking=7).to_dict()
@@ -104,7 +104,7 @@ class Verdict:
     checks: list[tuple[str, bool]] = field(default_factory=list)
     blocked_reasons: list[str] = field(default_factory=list)
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, object]:
         return {
             "case": self.case,
             "status": self.status,

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
+from typing import Callable
 
 from .kv_layout import LayoutError, paged_block_bytes
 
@@ -67,7 +68,7 @@ def slot_grid_checks() -> list[tuple[str, bool]]:
     return results
 
 
-def _raises(fn) -> bool:
+def _raises(fn: Callable[[], object]) -> bool:
     try:
         fn()
     except (CrossCheckError, LayoutError):
@@ -75,7 +76,7 @@ def _raises(fn) -> bool:
     return False
 
 
-def run_cpp_suites(repo: str | Path) -> dict:
+def run_cpp_suites(repo: str | Path) -> dict[str, object]:
     """Run paged-kv's own three suites; report honestly if unavailable."""
     repo = Path(repo)
     if not (repo / "Makefile").is_file():
