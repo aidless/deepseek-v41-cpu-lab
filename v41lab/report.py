@@ -1,6 +1,6 @@
 """Single-page evidence report: every command's result, assumptions, and gates.
 
-Collects the outputs of all seven CLI commands and renders one self-contained
+Collects the outputs of every CLI command and renders one self-contained
 HTML page (no external CSS/JS) so a reviewer can audit every claim in one
 place.  `--format markdown` produces the same content as a flat Markdown
 document.  BLOCKED results are kept and explained — never silently dropped.
@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import html
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,18 +23,35 @@ from .so_fork import SoMatcherState, fork
 from .sparse_cost import check_against_report, cost_table
 from .yoco import compact_plan, mask_visibility
 
-DEFAULT_SOURCE = Path(
-    "notes/deepseek-ai-deep/repos/DeepInfer"
-).resolve()
+# The checkouts live in the research workspace, which is either this repo's
+# parent (sibling layout) or the working directory.  Probing both keeps the page
+# reproducible from a clone without hard-coding one developer's absolute path.
+def _first_existing(rels: tuple[str, ...]) -> Path | None:
+    for rel in rels:
+        p = Path(rel)
+        if p.is_dir():
+            return p.resolve()
+    return None
+
+
+DEFAULT_SOURCE = _first_existing((
+    "../notes/deepseek-ai-deep/repos/DeepInfer",
+    "notes/deepseek-ai-deep/repos/DeepInfer",
+)) or Path("notes/deepseek-ai-deep/repos/DeepInfer").resolve()
 
 # Optional sparse-kernel sources; report degrades to the DeepInfer section only
 # when they are absent (never fails the report).  CI sets the same env vars.
 _EXTRA_CANDIDATES = {
-    "flashmla": ("notes/deepseek-ai-deep/pr-audit/FlashMLA-pr98",
+    "flashmla": ("../notes/deepseek-ai-deep/pr-audit/FlashMLA-pr98",
+                 "notes/deepseek-ai-deep/pr-audit/FlashMLA-pr98",
+                 "../.agent-memory/assets/notes/deepseek-ai-deep/pr-audit/FlashMLA-pr98",
                  ".agent-memory/assets/notes/deepseek-ai-deep/pr-audit/FlashMLA-pr98"),
-    "deepgemm": ("notes/deepseek-ai-deep/pr-audit/DeepGEMM-pr200",
+    "deepgemm": ("../notes/deepseek-ai-deep/pr-audit/DeepGEMM-pr200",
+                 "notes/deepseek-ai-deep/pr-audit/DeepGEMM-pr200",
+                 "../.agent-memory/assets/notes/deepseek-ai-deep/pr-audit/DeepGEMM-pr200",
                  ".agent-memory/assets/notes/deepseek-ai-deep/pr-audit/DeepGEMM-pr200"),
-    "v32": ("notes/deepseek-ai-deep/repos/DeepSeek-V3.2-Exp",),
+    "v32": ("../notes/deepseek-ai-deep/repos/DeepSeek-V3.2-Exp",
+            "notes/deepseek-ai-deep/repos/DeepSeek-V3.2-Exp"),
 }
 
 
@@ -54,6 +72,14 @@ def _default_extras() -> dict[str, str]:
                 found[name] = str(p.resolve())
                 break
     return found
+
+
+_HOME_PATH = re.compile(r"/home/[A-Za-z0-9._-]+")
+
+
+def _redact(text: str) -> str:
+    """The evidence page is published: never print a developer's home path."""
+    return _HOME_PATH.sub("~", text)
 
 
 @dataclass
@@ -150,11 +176,12 @@ def collect() -> list[Section]:
         },
     ))
     try:
-        from .provenance import EXPECTED_COMMIT, run as provenance_run
+        from .provenance import PINS, run as provenance_run
 
         prov = provenance_run(str(DEFAULT_SOURCE), extra_sources=_default_extras()) if DEFAULT_SOURCE.is_dir() else {
             "status": "BLOCKED", "reason": "source tree not present",
-            "head": "<none>", "expected_commit": EXPECTED_COMMIT,
+            "head": "<none>", "expected_commit": PINS["deepinfer"]["commit"],
+            "pins": {name: entry["commit"] for name, entry in PINS.items()},
             "checks": [], "failed": [],
         }
         prov_command = f"v41lab provenance --source {DEFAULT_SOURCE}"
@@ -187,7 +214,7 @@ def render_markdown(sections: list[Section]) -> str:
         if s.notes:
             out += [s.notes, ""]
         out += ["```json", json.dumps(s.result, ensure_ascii=False, indent=2), "```", ""]
-    return "\n".join(out)
+    return _redact("\n".join(out))
 
 
 def render_html(sections: list[Section]) -> str:
@@ -203,7 +230,7 @@ def render_html(sections: list[Section]) -> str:
         "pre{padding:12px 16px;overflow:auto;margin:0;border-top:1px solid #30363d}",
         "code{color:#8b949e}</style></head><body>",
         "<header><h1>deepseek-v41-cpu-lab · evidence</h1>",
-        "<p>One page. Seven commands. All claims reproducible on CPU.</p></header><main>",
+        "<p>One page. Eight sections. All claims reproducible on CPU.</p></header><main>",
     ]
     for s in sections:
         e = html.escape
@@ -215,7 +242,7 @@ def render_html(sections: list[Section]) -> str:
             parts.append(f"<pre>{e(s.notes)}</pre>")
         parts.append("</details>")
     parts.append("</main></body></html>")
-    return "\n".join(parts)
+    return _redact("\n".join(parts))
 
 
 def run(args: argparse.Namespace) -> int:

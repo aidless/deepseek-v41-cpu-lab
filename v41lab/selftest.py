@@ -22,7 +22,7 @@ from .kv_layout import (
 from .dflash import DflashError, marginal_equals_target, residual_distribution
 from .so_fork import DEFINITION_FIELDS, PROGRESS_FIELDS, fork
 from .xgrammar_probe import run_probe as xgrammar_probe
-from .provenance import EXPECTED_COMMIT, extras_from_env
+from .provenance import EXPECTED_COMMIT, EXPECTED_EXTRA_COMMITS, PIN_FILE_NAMES, extras_from_env
 from .sparse_cost import CostError, ModelShape, check_against_report, cost_table
 from .yoco import YocoError, compact_cp_rows, compact_plan, mask_visibility
 
@@ -78,7 +78,8 @@ CHECKS: list[Check] = [
     ("so_fork_progress_reset", lambda: _so_fork_progress_reset()),
     ("report_seven_sections", lambda: len(__import__('v41lab.report', fromlist=['collect']).collect()) == 8),
     ("xgrammar_probe_pass_or_skipped", lambda: xgrammar_probe()['status'] in ('PASS', 'SKIPPED')),
-    ("provenance_commit_pinned", lambda: EXPECTED_COMMIT.startswith('68f0edbe')),
+    ("provenance_pins_are_full_sha", lambda: len(EXPECTED_COMMIT) == 40 and all(len(v) == 40 for v in EXPECTED_EXTRA_COMMITS.values())),
+    ("provenance_pin_names_match_manifest", lambda: sorted(EXPECTED_EXTRA_COMMITS) == PIN_FILE_NAMES),
     ("provenance_extra_env_is_opt_in", lambda: isinstance(extras_from_env(), dict)),
 ]
 

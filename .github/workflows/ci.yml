@@ -58,55 +58,95 @@ jobs:
           python -c "import json; d=json.load(open('golden.json')); assert d['status']=='BLOCKED', d"
 
   provenance:
-    name: provenance (pinned DeepInfer)
+    name: provenance (pinned sources)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Read pin manifest
+        run: |
+          # Every ref below is derived from v41lab/pins.json, never restated here:
+          # a workflow that copies the SHAs cannot notice a pin bump.
+          python - <<'PY' >> "$GITHUB_ENV"
+          import json, pathlib
+          pins = json.loads(pathlib.Path("v41lab/pins.json").read_text())
+          for name, entry in pins.items():
+              if name.startswith("_"):
+                  continue
+              print(f"PIN_{name.upper()}={entry['commit']}")
+              print(f"REPO_{name.upper()}={entry['repo']}")
+          print("PIN_COUNT=%d" % len([k for k in pins if not k.startswith("_")]))
+          PY
       - name: Install package
         run: pip install -e .
       - name: Fetch pinned DeepInfer source
         uses: actions/checkout@v4
         with:
-          repository: deepseek-ai/DeepInfer
-          ref: 68f0edbe7f273b2465303b014a5b763b0d3643df
+          repository: ${{ env.REPO_DEEPINFER }}
+          ref: ${{ env.PIN_DEEPINFER }}
           path: DeepInfer
           fetch-depth: 1
           persist-credentials: false
       - name: Fetch pinned sparse-kernel inputs
         uses: actions/checkout@v4
         with:
-          repository: deepseek-ai/DeepSeek-V3.2-Exp
-          ref: 87e509a2e5a100d221c97df52c6e8be7835f0057
+          repository: ${{ env.REPO_V32 }}
+          ref: ${{ env.PIN_V32 }}
           path: V32
           fetch-depth: 1
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          repository: deepseek-ai/FlashMLA
-          ref: 3969f20ba90d1946246ffbc7db48081063802459
+          repository: ${{ env.REPO_FLASHMLA }}
+          ref: ${{ env.PIN_FLASHMLA }}
           path: FlashMLA
           fetch-depth: 1
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          repository: deepseek-ai/DeepGEMM
-          ref: 7c95b14aa4a66edd7b682e5acdde62351ca81197
+          repository: ${{ env.REPO_DEEPGEMM }}
+          ref: ${{ env.PIN_DEEPGEMM }}
           path: DeepGEMM
           fetch-depth: 1
           persist-credentials: false
-      - name: Assert every checkout HEAD matches its pin
+      - name: Assert every checkout HEAD matches the manifest
         run: |
-          test "$(git -C DeepInfer rev-parse HEAD)" = "68f0edbe7f273b2465303b014a5b763b0d3643df"
-          test "$(git -C V32 rev-parse HEAD)" = "87e509a2e5a100d221c97df52c6e8be7835f0057"
-          test "$(git -C FlashMLA rev-parse HEAD)" = "3969f20ba90d1946246ffbc7db48081063802459"
-          test "$(git -C DeepGEMM rev-parse HEAD)" = "7c95b14aa4a66edd7b682e5acdde62351ca81197"
-      - name: Drift gate (must PASS, 27 checks)
+          for entry in DeepInfer:deepinfer V32:v32 FlashMLA:flashmla DeepGEMM:deepgemm; do
+            dir="${entry%%:*}"; key="${entry##*:}"
+            want=$(python3 -c "import json;print(json.load(open('v41lab/pins.json'))['$key']['commit'])")
+            got=$(git -C "$dir" rev-parse HEAD)
+            echo "$dir $got (want $want)"
+            test "$got" = "$want" || { echo "::error::$dir is at $got, manifest pins $want"; exit 1; }
+          done
+      - name: Drift gate (must PASS, 30 checks)
         run: |
           v41lab provenance --source DeepInfer --format markdown \
             --v32 V32 --flashmla FlashMLA --deepgemm DeepGEMM
+      - name: Gate is load-bearing (tampered pin must DRIFT)
+        run: |
+          # Copy the package, point the DeepInfer pin at a wrong commit, and
+          # require exit 1: a gate that cannot redden proves nothing.
+          # The run must happen *inside* the copy: `python -m v41lab` puts the
+          # working directory first on sys.path, so PYTHONPATH alone would keep
+          # importing the pristine manifest and "prove" the mutation harmless.
+          rm -rf /tmp/mut && mkdir -p /tmp/mut && cp -r v41lab /tmp/mut/v41lab
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path("/tmp/mut/v41lab/pins.json")
+          pins = json.loads(p.read_text())
+          pins["deepinfer"]["commit"] = "0" * 40
+          p.write_text(json.dumps(pins))
+          PY
+          set +e
+          ( cd /tmp/mut && python3 -m v41lab provenance --source "$GITHUB_WORKSPACE/DeepInfer" \
+              --v32 "$GITHUB_WORKSPACE/V32" --flashmla "$GITHUB_WORKSPACE/FlashMLA" \
+              --deepgemm "$GITHUB_WORKSPACE/DeepGEMM" > /tmp/mut/out.json )
+          rc=$?
+          set -e
+          test "$rc" -eq 1 || { echo "::error::expected DRIFT exit 1, got $rc"; exit 1; }
+          python3 -c "import json;d=json.load(open('/tmp/mut/out.json'));assert d['status']=='DRIFT',d['status'];assert 'commit.pinned' in d['failed'],d['failed']"
       - name: Tamper evidence (mutations must DRIFT)
         env:
           V41LAB_DEEPINFER_SOURCE: DeepInfer

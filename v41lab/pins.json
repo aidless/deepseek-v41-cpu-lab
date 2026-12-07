@@ -1,0 +1,23 @@
+{
+  "_comment": "Single source of truth for the revisions v41lab audits. v41lab.provenance reads this at import; .github/workflows/ci.yml derives every checkout ref from it, so no SHA is restated anywhere else. Ships inside the wheel (see pyproject package-data). Changing a pin is a deliberate, reviewable commit.",
+  "deepinfer": {
+    "repo": "https://github.com/deepseek-ai/DeepInfer",
+    "commit": "68f0edbe7f273b2465303b014a5b763b0d3643df",
+    "why": "KV layout, ratio guards, align formula, fork copy, DFlash sampler"
+  },
+  "v32": {
+    "repo": "https://github.com/deepseek-ai/DeepSeek-V3.2-Exp",
+    "commit": "87e509a2e5a100d221c97df52c6e8be7835f0057",
+    "why": "cost-model constants (n_heads, kv_lora_rank, index_topk, ...)"
+  },
+  "flashmla": {
+    "repo": "https://github.com/deepseek-ai/FlashMLA",
+    "commit": "3969f20ba90d1946246ffbc7db48081063802459",
+    "why": "PR #98 sparse prefill/decode topk contract"
+  },
+  "deepgemm": {
+    "repo": "https://github.com/deepseek-ai/DeepGEMM",
+    "commit": "7c95b14aa4a66edd7b682e5acdde62351ca81197",
+    "why": "PR #200 indexer logits stay dense (full q x kv)"
+  }
+}

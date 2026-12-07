@@ -22,3 +22,8 @@ v41lab = "v41lab.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["v41lab*"]
+
+# The pin manifest is data the drift gate reads at import time, so an
+# installed wheel without it would BLOCK every provenance run.
+[tool.setuptools.package-data]
+v41lab = ["pins.json"]

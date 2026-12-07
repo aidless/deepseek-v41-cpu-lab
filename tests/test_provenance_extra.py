@@ -22,12 +22,9 @@ V32 = Path(os.environ.get("V41LAB_V32_SOURCE", WORKSPACE / "notes/deepseek-ai-de
 # hard failure, never a silent skip (a skip here would hide a broken pipeline).
 REQUIRED = os.environ.get("V41LAB_REQUIRE_SOURCES") == "1"
 
-EXPECTED = {
-    "deepinfer": "68f0edbe7f273b2465303b014a5b763b0d3643df",
-    "flashmla": "3969f20ba90d1946246ffbc7db48081063802459",
-    "deepgemm": "7c95b14aa4a66edd7b682e5acdde62351ca81197",
-    "v32": "87e509a2e5a100d221c97df52c6e8be7835f0057",
-}
+# Expectations come from the manifest, not from copies of it: a test that restates
+# the pins cannot notice the manifest moving.
+EXPECTED = {name: entry["commit"] for name, entry in provenance.PINS.items()}
 
 
 def extras() -> dict[str, str]:
@@ -82,7 +79,10 @@ class ExtraProvenanceTests(unittest.TestCase):
             "dflash.p_star", "dflash.accepted", "dflash.heights",
         ):
             self.assertIn(n, names)
-        self.assertEqual(len(result["checks"]), 27)
+        # 27 formula checks + one revision check per optional source.
+        commits = {n for n in names if n.startswith("commit.")}
+        self.assertEqual(commits, {"commit.flashmla", "commit.deepgemm", "commit.v32"})
+        self.assertEqual(len(result["checks"]), 30)
 
     def test_mutate_v32_index_topk_drifts(self):
         with tempfile.TemporaryDirectory() as raw:
@@ -116,10 +116,6 @@ class ExtraProvenanceTests(unittest.TestCase):
     def test_mutate_dflash_p_star_drifts(self):
         with tempfile.TemporaryDirectory() as raw:
             dst = Path(raw) / "DeepInfer"
-            copy_tree(DEEPINFER, dst, (
-                "deepinfer/model_executor/layers/tilelang_ops/random_sampling.py",
-                "v41lab_dummy.txt",
-            )) if False else None
             rels = (
                 "deepinfer/model_executor/layers/tilelang_ops/cache_common.py",
                 "csrc/engine/input_metadata/prepare_tensor_input_v4.cpp",
@@ -135,6 +131,29 @@ class ExtraProvenanceTests(unittest.TestCase):
             result = provenance.run(str(dst), head, ex)
             self.assertEqual(result["status"], "DRIFT")
             self.assertIn("dflash.p_star", result["failed"])
+
+    def test_wrong_extra_revision_drifts(self):
+        """An extra checkout at another revision must fail, not pass quietly."""
+        with tempfile.TemporaryDirectory() as raw:
+            dst = Path(raw) / "flashmla"
+            copy_tree(FLASHMLA, dst, (
+                "csrc/sm90/prefill/sparse/fwd.cu",
+                "csrc/sm90/decode/sparse_fp8/components/config.h",
+                "csrc/sm90/decode/sparse_fp8/splitkv_mla.cu",
+                "flash_mla/flash_mla_interface.py",
+            ))
+            git_init(dst)  # a fresh commit: not the pinned PR head
+            ex = extras(); ex["flashmla"] = str(dst)
+            result = provenance.run(str(DEEPINFER), EXPECTED["deepinfer"], ex)
+            self.assertEqual(result["status"], "DRIFT")
+            self.assertIn("commit.flashmla", result["failed"])
+
+    def test_unknown_extra_source_drifts(self):
+        """A misspelled source name would otherwise drop its checks silently."""
+        ex = extras(); ex["flashmlaa"] = str(FLASHMLA)
+        result = provenance.run(str(DEEPINFER), EXPECTED["deepinfer"], ex)
+        self.assertEqual(result["status"], "DRIFT")
+        self.assertIn("source.flashmlaa", result["failed"])
 
     def test_missing_optional_source_is_skipped_not_silent(self):
         ex = extras(); ex["flashmla"] = "/nonexistent/flashmla"

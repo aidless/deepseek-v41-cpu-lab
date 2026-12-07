@@ -9,7 +9,7 @@ Usage:
     python3 -m v41lab provenance --source /path/to/DeepInfer
     python3 -m v41lab provenance --source /path/to/DeepInfer --format markdown
 
-Expected commit (default): 68f0edbe7f273b2465303b014a5b763b0d3643df.
+Expected commits come from v41lab/pins.json (the one place to bump a pin).
 Override with --expect-commit only when auditing a different revision; the
 report always records the actual HEAD it read so a commit change is visible.
 
@@ -28,7 +28,32 @@ from typing import Any
 
 from .kv_layout import BYTES_PER_TOKEN, STATE_ALIGN
 
-EXPECTED_COMMIT = "68f0edbe7f273b2465303b014a5b763b0d3643df"
+PINS_FILE = Path(__file__).with_name("pins.json")
+
+
+def load_pins() -> dict[str, dict[str, str]]:
+    """Read the single source of truth for audited revisions.
+
+    A missing or malformed manifest is a hard error: silently falling back to a
+    hard-coded commit is exactly the drift this gate exists to prevent.
+    """
+    try:
+        raw = json.loads(PINS_FILE.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, ValueError) as exc:
+        raise SourceBlocked(f"cannot read {PINS_FILE.name}: {exc}") from exc
+    pins = {name: entry for name, entry in raw.items() if not name.startswith("_")}
+    if not pins:
+        raise SourceBlocked(f"{PINS_FILE.name} declares no pins")
+    for name, entry in pins.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("commit"), str):
+            raise SourceBlocked(f"{PINS_FILE.name}: pin {name!r} has no commit string")
+    return pins
+
+
+PINS = load_pins()
+EXPECTED_COMMIT = PINS["deepinfer"]["commit"]
+EXPECTED_EXTRA_COMMITS = {name: entry["commit"] for name, entry in PINS.items() if name != "deepinfer"}
+PIN_FILE_NAMES = sorted(EXPECTED_EXTRA_COMMITS)
 
 # Module-level bookkeeping so the section helpers can find their own trees.
 # `run()` fills this in; tests never see a populated map unless run() filled it.
@@ -237,17 +262,23 @@ def extras_from_env() -> dict[str, str]:
 
 def run(
     source: str,
-    expect_commit: str = EXPECTED_COMMIT,
+    expect_commit: str | None = None,
     extra_sources: dict[str, str] | None = None,
 ) -> dict[str, Any]:
+    expect_commit = expect_commit or PINS["deepinfer"]["commit"]
     root = Path(source).resolve()
     if not root.is_dir():
         raise SourceBlocked(f"source directory not found: {source}")
     head = _head(root)
     commit_ok = head.startswith(expect_commit)
+    _SOURCES.clear()
     _SOURCES["deepinfer"] = str(root)
     skipped: list[str] = []
+    unknown: list[str] = []
     for name, path in (extra_sources or {}).items():
+        if name not in EXPECTED_EXTRA_COMMITS:
+            unknown.append(name)
+            continue
         p = Path(path)
         if p.is_dir():
             try:
@@ -262,11 +293,29 @@ def run(
             "name": "commit.pinned", "source": "git HEAD",
             "actual": head, "expected": expect_commit, "status": "DRIFT",
         })
+    # A sparse-kernel checkout at the wrong revision must fail the gate: the
+    # checks below would otherwise pass against the wrong source silently.
+    for name, want in EXPECTED_EXTRA_COMMITS.items():
+        if name not in _SOURCES:
+            continue
+        actual = _head(Path(_SOURCES[name]))
+        rows.append({
+            "name": f"commit.{name}", "source": f"{name} git HEAD",
+            "actual": actual, "expected": want,
+            "status": "PASS" if actual.startswith(want) else "DRIFT",
+        })
+    for name in unknown:
+        rows.append({
+            "name": f"source.{name}", "source": "extra_sources",
+            "actual": "unknown source name", "expected": f"one of {sorted(EXPECTED_EXTRA_COMMITS)}",
+            "status": "DRIFT",
+        })
     failed = [r["name"] for r in rows if r["status"] != "PASS"]
     return {
         "status": "PASS" if not failed else "DRIFT",
         "source": str(root), "head": head, "expected_commit": expect_commit,
         "checks": rows, "failed": failed, "skipped_sources": skipped,
+        "pins": {name: entry["commit"] for name, entry in PINS.items()},
         "extra_commits": {
             name: _head(Path(p)) for name, p in _SOURCES.items() if name != "deepinfer"
         },
@@ -275,6 +324,7 @@ def run(
             "SF element size is 1 byte for both ue8m0 and e4m3 in these profiles",
             "fork progress fields are exactly the 4 fields tracked by v41lab.so_fork",
             "FlashMLA/DeepGEMM/V3.2 sections run only when their checkout is provided",
+            "pins come from v41lab/pins.json; an extra source at another revision is DRIFT",
         ],
     }
 
@@ -304,7 +354,8 @@ def register(sub: Any) -> None:
 
     sp = sub.add_parser("provenance", help="drift gate: v41lab formulas vs DeepInfer source")
     sp.add_argument("--source", required=True, help="path to a DeepInfer checkout")
-    sp.add_argument("--expect-commit", default=EXPECTED_COMMIT)
+    sp.add_argument("--expect-commit", default=None,
+                    help="override the pinned DeepInfer commit (default: v41lab/pins.json)")
     sp.add_argument("--format", choices=("json", "markdown"), default="json")
     sp.add_argument("--flashmla", help="FlashMLA PR #98 checkout (or $V41LAB_FLASHMLA_SOURCE)")
     sp.add_argument("--deepgemm", help="DeepGEMM PR #200 checkout (or $V41LAB_DEEPGEMM_SOURCE)")

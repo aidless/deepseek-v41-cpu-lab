@@ -9,7 +9,7 @@ summary{padding:12px 16px;cursor:pointer;font-weight:700}
 pre{padding:12px 16px;overflow:auto;margin:0;border-top:1px solid #30363d}
 code{color:#8b949e}</style></head><body>
 <header><h1>deepseek-v41-cpu-lab · evidence</h1>
-<p>One page. Seven commands. All claims reproducible on CPU.</p></header><main>
+<p>One page. Eight sections. All claims reproducible on CPU.</p></header><main>
 <details ><summary>KV cache layout <code>v41lab kv-layout --backtracking 7</code></summary><pre>{
   &quot;result&quot;: {
     &quot;window&quot;: 128,
@@ -268,13 +268,257 @@ code{color:#8b949e}</style></head><body>
   ]
 }</pre>
 </details>
-<details ><summary>Source drift gate (v41lab vs DeepInfer) <code>v41lab provenance --source /home/liuzewen/F:\deepseek/deepseek-v41-cpu-lab/notes/deepseek-ai-deep/repos/DeepInfer</code></summary><pre>{
-  &quot;status&quot;: &quot;BLOCKED&quot;,
-  &quot;reason&quot;: &quot;source tree not present&quot;,
-  &quot;head&quot;: &quot;&lt;none&gt;&quot;,
+<details ><summary>Source drift gate (v41lab vs DeepInfer) <code>v41lab provenance --source ~/F:\deepseek/.agent-memory/assets/notes/deepseek-ai-deep/repos/DeepInfer</code></summary><pre>{
+  &quot;status&quot;: &quot;PASS&quot;,
+  &quot;source&quot;: &quot;~/F:\\deepseek/.agent-memory/assets/notes/deepseek-ai-deep/repos/DeepInfer&quot;,
+  &quot;head&quot;: &quot;68f0edbe7f273b2465303b014a5b763b0d3643df&quot;,
   &quot;expected_commit&quot;: &quot;68f0edbe7f273b2465303b014a5b763b0d3643df&quot;,
-  &quot;checks&quot;: [],
-  &quot;failed&quot;: []
+  &quot;checks&quot;: [
+    {
+      &quot;name&quot;: &quot;bytes.v41&quot;,
+      &quot;source&quot;: &quot;cache_common.py::V41_FORMAT&quot;,
+      &quot;actual&quot;: 528,
+      &quot;expected&quot;: 528,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;bytes.v41_fp4&quot;,
+      &quot;source&quot;: &quot;cache_common.py::V41_FP4_FORMAT&quot;,
+      &quot;actual&quot;: 288,
+      &quot;expected&quot;: 288,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;bytes.index_fp4&quot;,
+      &quot;source&quot;: &quot;cache_common.py::FP4_INDEX_KV_FORMAT&quot;,
+      &quot;actual&quot;: 68,
+      &quot;expected&quot;: 68,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;guard.ratio_positive&quot;,
+      &quot;source&quot;: &quot;prepare_tensor_input_v4.cpp::check_compress_ratios&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;guard.ratio_power_of_two&quot;,
+      &quot;source&quot;: &quot;prepare_tensor_input_v4.cpp::check_compress_ratios&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;guard.block_divisible_by_ratio&quot;,
+      &quot;source&quot;: &quot;prepare_tensor_input_v4.cpp::check_compress_ratios&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;state.align_formula&quot;,
+      &quot;source&quot;: &quot;cache_engine.py::_align_to_multiple&quot;,
+      &quot;actual&quot;: &quot;(numerator + denominator * alignment - 1) // (denominator * alignment) * alignment&quot;,
+      &quot;expected&quot;: &quot;(numerator + denominator * alignment - 1) // (denominator * alignment) * alignment&quot;,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;state.align_32&quot;,
+      &quot;source&quot;: &quot;cache_engine.py::StateBlock (swa pad)&quot;,
+      &quot;actual&quot;: 32,
+      &quot;expected&quot;: 32,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;fork.copied_definition_fields&quot;,
+      &quot;source&quot;: &quot;matcher.py::copy_without_status&quot;,
+      &quot;actual&quot;: [
+        &quot;aborted_msg&quot;,
+        &quot;bound_token_id&quot;,
+        &quot;ctx&quot;,
+        &quot;eos_token_id&quot;,
+        &quot;mask_after_eos&quot;,
+        &quot;trigger_tokens&quot;
+      ],
+      &quot;expected&quot;: [
+        &quot;aborted_msg&quot;,
+        &quot;bound_token_id&quot;,
+        &quot;ctx&quot;,
+        &quot;eos_token_id&quot;,
+        &quot;mask_after_eos&quot;,
+        &quot;trigger_tokens&quot;
+      ],
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;fork.progress_dropped&quot;,
+      &quot;source&quot;: &quot;matcher.py::copy_without_status&quot;,
+      &quot;actual&quot;: [],
+      &quot;expected&quot;: [],
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;v32.n_heads&quot;,
+      &quot;source&quot;: &quot;config_671B_v3.2.json:n_heads&quot;,
+      &quot;actual&quot;: 128,
+      &quot;expected&quot;: 128,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;v32.kv_lora_rank&quot;,
+      &quot;source&quot;: &quot;config_671B_v3.2.json:kv_lora_rank&quot;,
+      &quot;actual&quot;: 512,
+      &quot;expected&quot;: 512,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;v32.qk_rope_head_dim&quot;,
+      &quot;source&quot;: &quot;config_671B_v3.2.json:qk_rope_head_dim&quot;,
+      &quot;actual&quot;: 64,
+      &quot;expected&quot;: 64,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;v32.index_n_heads&quot;,
+      &quot;source&quot;: &quot;config_671B_v3.2.json:index_n_heads&quot;,
+      &quot;actual&quot;: 64,
+      &quot;expected&quot;: 64,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;v32.index_head_dim&quot;,
+      &quot;source&quot;: &quot;config_671B_v3.2.json:index_head_dim&quot;,
+      &quot;actual&quot;: 128,
+      &quot;expected&quot;: 128,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;v32.index_topk&quot;,
+      &quot;source&quot;: &quot;config_671B_v3.2.json:index_topk&quot;,
+      &quot;actual&quot;: 2048,
+      &quot;expected&quot;: 2048,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;flashmla.b_topk&quot;,
+      &quot;source&quot;: &quot;fwd.cu:B_TOPK&quot;,
+      &quot;actual&quot;: 64,
+      &quot;expected&quot;: 64,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;flashmla.decode_topk_block&quot;,
+      &quot;source&quot;: &quot;components/config.h:TOPK_BLOCK_SIZE&quot;,
+      &quot;actual&quot;: 64,
+      &quot;expected&quot;: 64,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;flashmla.prefill_align&quot;,
+      &quot;source&quot;: &quot;fwd.cu::run_fwd_kernel&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;flashmla.decode_align&quot;,
+      &quot;source&quot;: &quot;splitkv_mla.cu::run_flash_splitkv_mla_fp8_sparse_kernel&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;flashmla.sparse_causal_false&quot;,
+      &quot;source&quot;: &quot;flash_mla_interface.py::flash_mla_with_kvcache&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;flashmla.num_topk_blocks&quot;,
+      &quot;source&quot;: &quot;fwd.cu::num_topk_blocks&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;deepgemm.dense_logits_full&quot;,
+      &quot;source&quot;: &quot;attention.hpp::logits allocation&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;deepgemm.paged_logits_full&quot;,
+      &quot;source&quot;: &quot;attention.hpp::logits allocation&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;dflash.p_star&quot;,
+      &quot;source&quot;: &quot;random_sampling.py&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;dflash.accepted&quot;,
+      &quot;source&quot;: &quot;random_sampling.py&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;dflash.heights&quot;,
+      &quot;source&quot;: &quot;random_sampling.py&quot;,
+      &quot;actual&quot;: true,
+      &quot;expected&quot;: true,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;commit.v32&quot;,
+      &quot;source&quot;: &quot;v32 git HEAD&quot;,
+      &quot;actual&quot;: &quot;87e509a2e5a100d221c97df52c6e8be7835f0057&quot;,
+      &quot;expected&quot;: &quot;87e509a2e5a100d221c97df52c6e8be7835f0057&quot;,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;commit.flashmla&quot;,
+      &quot;source&quot;: &quot;flashmla git HEAD&quot;,
+      &quot;actual&quot;: &quot;3969f20ba90d1946246ffbc7db48081063802459&quot;,
+      &quot;expected&quot;: &quot;3969f20ba90d1946246ffbc7db48081063802459&quot;,
+      &quot;status&quot;: &quot;PASS&quot;
+    },
+    {
+      &quot;name&quot;: &quot;commit.deepgemm&quot;,
+      &quot;source&quot;: &quot;deepgemm git HEAD&quot;,
+      &quot;actual&quot;: &quot;7c95b14aa4a66edd7b682e5acdde62351ca81197&quot;,
+      &quot;expected&quot;: &quot;7c95b14aa4a66edd7b682e5acdde62351ca81197&quot;,
+      &quot;status&quot;: &quot;PASS&quot;
+    }
+  ],
+  &quot;failed&quot;: [],
+  &quot;skipped_sources&quot;: [],
+  &quot;pins&quot;: {
+    &quot;deepinfer&quot;: &quot;68f0edbe7f273b2465303b014a5b763b0d3643df&quot;,
+    &quot;v32&quot;: &quot;87e509a2e5a100d221c97df52c6e8be7835f0057&quot;,
+    &quot;flashmla&quot;: &quot;3969f20ba90d1946246ffbc7db48081063802459&quot;,
+    &quot;deepgemm&quot;: &quot;7c95b14aa4a66edd7b682e5acdde62351ca81197&quot;
+  },
+  &quot;extra_commits&quot;: {
+    &quot;flashmla&quot;: &quot;3969f20ba90d1946246ffbc7db48081063802459&quot;,
+    &quot;deepgemm&quot;: &quot;7c95b14aa4a66edd7b682e5acdde62351ca81197&quot;,
+    &quot;v32&quot;: &quot;87e509a2e5a100d221c97df52c6e8be7835f0057&quot;
+  },
+  &quot;assumptions&quot;: [
+    &quot;read-only text/AST parsing; no imports from the source tree&quot;,
+    &quot;SF element size is 1 byte for both ue8m0 and e4m3 in these profiles&quot;,
+    &quot;fork progress fields are exactly the 4 fields tracked by v41lab.so_fork&quot;,
+    &quot;FlashMLA/DeepGEMM/V3.2 sections run only when their checkout is provided&quot;,
+    &quot;pins come from v41lab/pins.json; an extra source at another revision is DRIFT&quot;
+  ]
 }</pre>
 </details>
 </main></body></html>
