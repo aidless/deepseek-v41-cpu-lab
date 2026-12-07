@@ -1,0 +1,271 @@
+<!DOCTYPE html><html lang='zh'><head><meta charset='utf-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<title>v41lab evidence</title><style>
+body{background:#0d1117;color:#e6edf3;font:14px/1.6 ui-monospace,monospace;margin:0}
+header{padding:20px 24px;border-bottom:1px solid #30363d}
+main{max-width:960px;margin:0 auto;padding:20px}
+details{background:#161b22;border:1px solid #30363d;border-radius:8px;margin:12px 0}
+summary{padding:12px 16px;cursor:pointer;font-weight:700}
+pre{padding:12px 16px;overflow:auto;margin:0;border-top:1px solid #30363d}
+code{color:#8b949e}</style></head><body>
+<header><h1>deepseek-v41-cpu-lab · evidence</h1>
+<p>One page. Seven commands. All claims reproducible on CPU.</p></header><main>
+<details ><summary>KV cache layout <code>v41lab kv-layout --backtracking 7</code></summary><pre>{
+  &quot;result&quot;: {
+    &quot;window&quot;: 128,
+    &quot;backtracking&quot;: 7,
+    &quot;swa_layers&quot;: 3,
+    &quot;compress_layers&quot;: 1,
+    &quot;block_size&quot;: 128,
+    &quot;compress_ratio&quot;: 2,
+    &quot;bytes_per_token&quot;: 528,
+    &quot;state_align&quot;: 32,
+    &quot;kvstore_grain&quot;: 128,
+    &quot;ring_tokens&quot;: 135,
+    &quot;state_slot_bytes&quot;: 213888,
+    &quot;paged_block_bytes&quot;: 33792,
+    &quot;assumptions&quot;: [
+      &quot;SWA state slot only; compressed state tensors are not included&quot;,
+      &quot;paged block uses V41 528 B/token and no index KV&quot;,
+      &quot;all paged layers share compress_ratio&quot;
+    ]
+  },
+  &quot;assumptions&quot;: [
+    &quot;SWA state slot only; compressed state tensors are not included&quot;,
+    &quot;paged block uses V41 528 B/token and no index KV&quot;,
+    &quot;all paged layers share compress_ratio&quot;
+  ]
+}</pre>
+<pre>SWA state slot + uniform-ratio paged block only</pre>
+</details>
+<details ><summary>YOCO prefill truncation <code>v41lab yoco --length 16 --keep 5</code></summary><pre>{
+  &quot;mask_visibility_pos15&quot;: [
+    12,
+    16
+  ],
+  &quot;compact&quot;: {
+    &quot;length&quot;: 16,
+    &quot;chunk_start&quot;: 0,
+    &quot;chunk_len&quot;: 16,
+    &quot;keep_tokens&quot;: 5,
+    &quot;clip&quot;: 11,
+    &quot;kept_positions&quot;: [
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    &quot;kept_count&quot;: 5
+  },
+  &quot;assumptions&quot;: [
+    &quot;mask narrows visibility without removing query rows&quot;,
+    &quot;compact removes rows older than the keep rectangle&quot;,
+    &quot;old chunks keep at least one placeholder row&quot;
+  ]
+}</pre>
+</details>
+<details ><summary>DSA sparse-attention cost <code>v41lab sparse-cost</code></summary><pre>{
+  &quot;rows&quot;: [
+    {
+      &quot;n&quot;: 8192,
+      &quot;keys_per_query_sparse&quot;: 2048,
+      &quot;dense_tflop&quot;: 18.7,
+      &quot;sparse_tflop&quot;: 4.7,
+      &quot;indexer_tflop&quot;: 1.1,
+      &quot;sparse_plus_indexer_tflop&quot;: 5.8,
+      &quot;speedup_vs_dense&quot;: 3.2,
+      &quot;indexer_dominates&quot;: false,
+      &quot;assumptions&quot;: [
+        &quot;2 FLOPs per matmul element, causal halving ignored (upper bound)&quot;,
+        &quot;MQA-absorbed head dims 576/512, not MHA 192/128&quot;,
+        &quot;indexer scores all n keys; top-k selection happens afterwards&quot;,
+        &quot;one layer; multiply by n_layers for the full model&quot;
+      ]
+    },
+    {
+      &quot;n&quot;: 32768,
+      &quot;keys_per_query_sparse&quot;: 2048,
+      &quot;dense_tflop&quot;: 299.1,
+      &quot;sparse_tflop&quot;: 18.7,
+      &quot;indexer_tflop&quot;: 17.6,
+      &quot;sparse_plus_indexer_tflop&quot;: 36.3,
+      &quot;speedup_vs_dense&quot;: 8.2,
+      &quot;indexer_dominates&quot;: false,
+      &quot;assumptions&quot;: [
+        &quot;2 FLOPs per matmul element, causal halving ignored (upper bound)&quot;,
+        &quot;MQA-absorbed head dims 576/512, not MHA 192/128&quot;,
+        &quot;indexer scores all n keys; top-k selection happens afterwards&quot;,
+        &quot;one layer; multiply by n_layers for the full model&quot;
+      ]
+    },
+    {
+      &quot;n&quot;: 131072,
+      &quot;keys_per_query_sparse&quot;: 2048,
+      &quot;dense_tflop&quot;: 4785.1,
+      &quot;sparse_tflop&quot;: 74.8,
+      &quot;indexer_tflop&quot;: 281.5,
+      &quot;sparse_plus_indexer_tflop&quot;: 356.2,
+      &quot;speedup_vs_dense&quot;: 13.4,
+      &quot;indexer_dominates&quot;: true,
+      &quot;assumptions&quot;: [
+        &quot;2 FLOPs per matmul element, causal halving ignored (upper bound)&quot;,
+        &quot;MQA-absorbed head dims 576/512, not MHA 192/128&quot;,
+        &quot;indexer scores all n keys; top-k selection happens afterwards&quot;,
+        &quot;one layer; multiply by n_layers for the full model&quot;
+      ]
+    }
+  ],
+  &quot;report_crosscheck&quot;: [
+    [
+      &quot;report_8192_dense&quot;,
+      true
+    ],
+    [
+      &quot;report_8192_sparse&quot;,
+      true
+    ],
+    [
+      &quot;report_8192_indexer&quot;,
+      true
+    ],
+    [
+      &quot;report_8192_total&quot;,
+      true
+    ],
+    [
+      &quot;report_8192_speedup&quot;,
+      true
+    ],
+    [
+      &quot;report_32768_dense&quot;,
+      true
+    ],
+    [
+      &quot;report_32768_sparse&quot;,
+      true
+    ],
+    [
+      &quot;report_32768_indexer&quot;,
+      true
+    ],
+    [
+      &quot;report_32768_total&quot;,
+      true
+    ],
+    [
+      &quot;report_32768_speedup&quot;,
+      true
+    ],
+    [
+      &quot;report_131072_dense&quot;,
+      true
+    ],
+    [
+      &quot;report_131072_sparse&quot;,
+      true
+    ],
+    [
+      &quot;report_131072_indexer&quot;,
+      true
+    ],
+    [
+      &quot;report_131072_total&quot;,
+      true
+    ],
+    [
+      &quot;report_131072_speedup&quot;,
+      true
+    ]
+  ],
+  &quot;assumptions&quot;: [
+    &quot;2 FLOPs per matmul element, causal halving ignored (upper bound)&quot;,
+    &quot;MQA-absorbed head dims 576/512, not MHA 192/128&quot;,
+    &quot;indexer scores all n keys; top-k selection happens afterwards&quot;,
+    &quot;one layer; multiply by n_layers for the full model&quot;
+  ]
+}</pre>
+</details>
+<details open><summary>Golden-file probe <code>v41lab golden</code></summary><pre>{
+  &quot;cases&quot;: {
+    &quot;kv_layout&quot;: {
+      &quot;case&quot;: &quot;kv_layout&quot;,
+      &quot;status&quot;: &quot;BLOCKED&quot;,
+      &quot;checks&quot;: [],
+      &quot;blocked_reasons&quot;: [
+        &quot;sm100_gpu: need an SM100 (Blackwell) GPU; this box has none&quot;,
+        &quot;nvcc: need CUDA toolkit (nvcc) to build DeepInfer kernels&quot;
+      ]
+    }
+  }
+}</pre>
+<pre>BLOCKED on this box: no SM100 / no golden file (exit 3)</pre>
+</details>
+<details ><summary>paged-kv slot crosscheck <code>v41lab crosscheck</code></summary><pre>{
+  &quot;checks&quot;: 1459,
+  &quot;all_agree&quot;: true,
+  &quot;paged_kv_repo_suites&quot;: &quot;opt-in via --paged-kv-repo&quot;
+}</pre>
+</details>
+<details ><summary>DFlash speculative sampling <code>v41lab dflash --p 5,2,3 --q 1,4,5 --outside 2</code></summary><pre>{
+  &quot;p&quot;: [
+    5,
+    2,
+    3
+  ],
+  &quot;q&quot;: [
+    1,
+    4,
+    5
+  ],
+  &quot;outside&quot;: 2,
+  &quot;expected_acceptance&quot;: &quot;1/2&quot;,
+  &quot;residual_distribution&quot;: [
+    &quot;1&quot;,
+    &quot;0&quot;,
+    &quot;0&quot;,
+    &quot;0&quot;
+  ],
+  &quot;marginal_equals_target&quot;: true,
+  &quot;assumptions&quot;: [
+    &quot;exact rational arithmetic; CUDA kernel uses fixed-point tree search&quot;,
+    &quot;x=-1 outside mass extends p with 0 and q with outside&quot;
+  ]
+}</pre>
+</details>
+<details ><summary>SO fork state-loss probe <code>v41lab so-fork</code></summary><pre>{
+  &quot;parent&quot;: {
+    &quot;trigger_progress&quot;: 2,
+    &quot;history&quot;: [
+      0,
+      1,
+      2
+    ]
+  },
+  &quot;child&quot;: {
+    &quot;trigger_progress&quot;: 0,
+    &quot;history&quot;: []
+  },
+  &quot;child_so_status&quot;: 1,
+  &quot;prefix_replayed&quot;: false,
+  &quot;progress_fields_reset&quot;: {
+    &quot;trigger_progress&quot;: true,
+    &quot;progress_history&quot;: true,
+    &quot;tokens_in_matcher&quot;: true,
+    &quot;tokens_after_eos&quot;: false,
+    &quot;tokens_after_bound&quot;: true
+  },
+  &quot;definition_fields_kept&quot;: {
+    &quot;grammar&quot;: true,
+    &quot;eos_token_id&quot;: true,
+    &quot;mask_after_eos&quot;: true,
+    &quot;trigger_tokens&quot;: true,
+    &quot;bound_token_id&quot;: true,
+    &quot;aborted_msg&quot;: true
+  },
+  &quot;assumptions&quot;: [
+    &quot;state-record reproduction, not a live xgrammar run&quot;
+  ]
+}</pre>
+</details>
+</main></body></html>

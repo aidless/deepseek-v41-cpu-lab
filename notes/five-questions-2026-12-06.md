@@ -61,3 +61,30 @@
 - [ ] dflash 支持 `x=-1` outside mass
 - [ ] `v41lab report` 单页证据渲染
 - [ ] so-fork 接真实 xgrammar（需 CPU 版）
+
+---
+
+# 第三轮迭代（2026-12-07，outside-mass + report + xgrammar）
+
+## 1. 性能 ×100
+不适用，不假报。三件新增都是**覆盖度**而非速度：outside-mass 把 DFlash 采样域补完整；report 把 7 个 JSON 合成一页；xgrammar-probe 把「模拟状态复现」升级为「真实 matcher 行为验证」。可测的是 73 单测 7.2s、50 自测 ~0.1s，没有 100× 空间。
+
+## 2. 删掉一半代码保留功能
+审视后不删。report.py 的 HTML 与 Markdown 两套渲染不是重复：CI 用 Markdown（可 grep 断言），用户用 HTML（浏览器一页审）。xgrammar_probe 的 SKIPPED 分支不是死代码：零依赖是本仓卖点，缺依赖时必须显式标 SKIPPED 而非静默 pass（呼应 golden 的 BLOCKED exit 3）。
+
+## 3. 边界与漏洞
+- 已防：outside<0 拒绝；x=-1 永不接受且永不从残差采样（5 项新单测钉住）；report 保留 BLOCKED 不丢；xgrammar 缺失报 SKIPPED。
+- 已证实的真结论：真实 xgrammar `fork()` 保留状态（子 mask `[1,3]`），新建 matcher（模拟 `copy_without_status`）回到 `[0]`——**状态丢失在 DeepInfer 的 copy 方法，不在 xgrammar**。这把上一轮的 latent defect 从「状态记录复现」升级为「真实库行为证明」。
+- 未测：CUDA bitmask kernel、engine loop、DeepInfer 的 trigger/bound 包装（需 deepinfer 在 PYTHONPATH）；report 的 HTML 只做了结构断言没做浏览器截图。
+- 修过的真 bug：`sweep_rejection` 的 walrus 写法和 xgrammar `np.full` 参数顺序，都在 RED→GREEN 里抓到。
+
+## 4. 假设无限时间重审方案
+最优不是继续加命令，而是把 `report` 变成**可提交的对拍基线**：golden 文件从 BLOCKED 变 PASS 时，report 自动 diff 两次结果。当前不做：不引 xgrammar 进硬依赖（会破坏零依赖卖点），不伪造 SM100 结果。
+
+## 5. 顶级工程师打磨一遍
+已做：TDD RED→GREEN（先写 6 项 outside 测试跑红再实现）、mypy strict 0 error / 14 files、73 单测、50 自测计数=行数、CI 加 xgrammar 安装与两命令冒烟、README 命令表与计数同步、SKIPPED/BLOCKED 显式退出语义。还欠：report HTML 浏览器截图、DeepInfer 包装层的 xgrammar 探针。列入待办。
+
+## 待办（本轮新增）
+- [ ] DeepInfer trigger/bound 包装层的真实 xgrammar 探针（需 deepinfer PYTHONPATH）
+- [ ] report HTML 浏览器截图验证（dark theme / 移动宽度）
+- [ ] SM100 golden producer（有硬件时）

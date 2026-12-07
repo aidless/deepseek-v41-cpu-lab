@@ -21,6 +21,7 @@ from .kv_layout import (
 )
 from .dflash import DflashError, marginal_equals_target, residual_distribution
 from .so_fork import DEFINITION_FIELDS, PROGRESS_FIELDS, fork
+from .xgrammar_probe import run_probe as xgrammar_probe
 from .sparse_cost import CostError, ModelShape, check_against_report, cost_table
 from .yoco import YocoError, compact_cp_rows, compact_plan, mask_visibility
 
@@ -74,6 +75,8 @@ CHECKS: list[Check] = [
     ("dflash_p_equals_q_rejected", lambda: _raises(lambda: residual_distribution([1, 1], [1, 1]), DflashError)),
     # so-fork: definitions survive, progress is reset (the latent defect)
     ("so_fork_progress_reset", lambda: _so_fork_progress_reset()),
+    ("report_seven_sections", lambda: len(__import__('v41lab.report', fromlist=['collect']).collect()) == 7),
+    ("xgrammar_probe_pass_or_skipped", lambda: xgrammar_probe()['status'] in ('PASS', 'SKIPPED')),
 ]
 
 

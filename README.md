@@ -15,7 +15,9 @@ Companion to the source-level review at [aidless/deepseek-ai-source-review](http
 | `v41lab crosscheck` | block-model alignment with [paged-kv](https://github.com/aidless/paged-kv) | 1,459 slot-arithmetic checks across (block_size, ratio, position); optionally runs paged-kv's own C++ suites (74 + 133 checks) |
 | `v41lab dflash` | DFlash speculative sampling | exact `min(1,p/q)` acceptance, residual `norm(max(0,p−q))` rejection, heights CDF, and the marginal-equals-target identity (rational arithmetic, no float tolerance) |
 | `v41lab so-fork` | structured-output fork probe | reproduces `copy_without_status()` losing trigger progress / matcher count / history; shows the child silently restarts the grammar and deep rollback fails |
-| `v41lab selftest` | built-in checks | 48 named checks, one PASS line each, non-zero exit on any failure |
+| `v41lab report` | one-page evidence | self-contained HTML (or Markdown) with all 7 commands, assumptions, commands, and BLOCKED reasons |
+| `v41lab xgrammar-probe` | real xgrammar SO fork probe | optional dependency: shows `copy_without_status` child mask `[0]` vs native `fork()` `[1,3]`; SKIPPED if xgrammar absent |
+| `v41lab selftest` | built-in checks | 50 named checks, one PASS line each, non-zero exit on any failure |
 
 Every command prints JSON (or `--format markdown`) and exits non-zero on invalid input — fail-closed by default.
 
@@ -26,7 +28,7 @@ git clone https://github.com/aidless/deepseek-v41-cpu-lab.git
 cd deepseek-v41-cpu-lab
 
 python3 -m v41lab selftest                       # 48 checks
-python3 -m unittest discover -s tests            # 60 unit tests
+python3 -m unittest discover -s tests            # 73 unit tests
 python3 -m v41lab kv-layout --backtracking 7     # ring=135, state slot=213,888 B
 python3 -m v41lab yoco --length 16 --keep 5      # compact keeps [11..15]
 python3 -m v41lab yoco --length 40 --keep 5 --chunk-start 16 --chunk-len 4
@@ -36,6 +38,9 @@ python3 -m v41lab golden --list                  # cases + how to produce golden
 python3 -m v41lab crosscheck --paged-kv-repo ../paged-kv   # + C++ suites
 python3 -m v41lab dflash --p 5,2,3 --q 1,4,5     # 3/5 expected acceptance
 python3 -m v41lab so-fork                        # child_progress=0, rollback fails
+python3 -m v41lab dflash --p 5,2,3 --q 1,4,5 --outside 2   # x=-1 outside mass
+python3 -m v41lab report --out docs/evidence.html         # one-page evidence
+python3 -m v41lab xgrammar-probe                          # real matcher fork (optional)
 ```
 
 No install step needed; `pip install -e .` is optional (adds the `v41lab` console script).
@@ -56,6 +61,12 @@ Full audit reports (with `path:line` anchors and CPU evidence) live in the compa
 [KV layout](https://aidless.github.io/deepseek-ai-source-review/reports/kv-cache-layout.html) ·
 [YOCO](https://aidless.github.io/deepseek-ai-source-review/reports/yoco-prefill.html).
 
+## Optional dependency
+
+`xgrammar-probe` is the only command that uses a third-party library. When
+`xgrammar` is not installed it reports `SKIPPED` (exit 0) — never a silent pass.
+All seven other commands remain zero-dependency stdlib-only.
+
 ## Scope & honesty
 
 - These are **reference formulas**, not a reimplementation of DeepInfer kernels. The production C++/CUDA paths were not executed here.
@@ -64,7 +75,7 @@ Full audit reports (with `path:line` anchors and CPU evidence) live in the compa
 
 ## Roadmap (not yet implemented)
 
-SM100 golden files remain BLOCKED until real hardware is available — the framework reports that honestly (exit 3). Next candidates: DFlash tree-search variant of `dflash`, and a `--matrix` mode that renders all command outputs as one Markdown table.
+SM100 golden files remain BLOCKED until real hardware is available — the framework reports that honestly (exit 3). Next candidates: a golden-file producer for SM100, and extending `xgrammar-probe` to DeepInfer's trigger/bound wrapper (needs `deepinfer` on PYTHONPATH).
 
 ## License
 

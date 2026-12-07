@@ -11,6 +11,9 @@ commit 68f0edbe), in exact integer arithmetic instead of fixed-point CUDA:
   norm(max(0, p - q)) via the "heights" difference CDF
   h(i) = zq * cumsum(p)(i) - zp * cumsum(q)(i);
 * x = -1 denotes the draft's "outside" mass (token not in the draft vocab).
+  It is modelled by extending p with 0 and q with `outside`: p has no weight
+  there, so x=-1 is never accepted and never sampled from the residual.
+  zq = sum(q) + outside, matching random_sampling.py:238.
 
 This module uses Python ints / fractions so every check is exact — no
 floating point tolerance needed.  It is a reference for the *math*, not a
@@ -18,7 +21,6 @@ reimplementation of the CUDA tree-search kernel.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
 from fractions import Fraction
 
 
@@ -35,74 +37,82 @@ def _validate(p: list[int], q: list[int]) -> None:
         raise DflashError("both distributions need positive mass")
 
 
-def acceptance_probability(p: list[int], q: list[int], x: int) -> Fraction:
-    """P(accept draft token x) = min(1, p[x]/q[x]) as an exact fraction."""
+def _extend(p: list[int], q: list[int], outside: int) -> tuple[list[int], list[int]]:
+    """Append the outside-mass pseudo-token so x=-1 becomes index len(p)."""
     _validate(p, q)
-    if not (0 <= x < len(p)):
+    if outside < 0:
+        raise DflashError("outside mass must be non-negative")
+    return list(p) + [0], list(q) + [outside]
+
+
+def _index(x: int, n: int) -> int:
+    if x == -1:
+        return n
+    if not (0 <= x < n):
         raise DflashError("token out of range")
-    if q[x] == 0:
-        # q_star > 0 is asserted in the kernel; a zero-weight draft token
-        # can never be proposed by a correct drafter.
+    return x
+
+
+def acceptance_probability(p: list[int], q: list[int], x: int, outside: int = 0) -> Fraction:
+    """P(accept draft token x) = min(1, p[x]/q[x]) as an exact fraction."""
+    pe, qe = _extend(p, q, outside)
+    xi = _index(x, len(p))
+    if qe[xi] == 0:
         raise DflashError("draft token has zero draft weight")
-    return min(Fraction(1), Fraction(p[x], q[x]))
+    return min(Fraction(1), Fraction(pe[xi], qe[xi]))
 
 
-def expected_acceptance(p: list[int], q: list[int]) -> Fraction:
+def expected_acceptance(p: list[int], q: list[int], outside: int = 0) -> Fraction:
     """Sum_x q[x]/Zq * min(1, p[x]/q[x]) = sum_x min(p[x], q[x]) / Zq."""
-    _validate(p, q)
-    zq = sum(q)
-    return Fraction(sum(min(a, b) for a, b in zip(p, q)), zq)
+    pe, qe = _extend(p, q, outside)
+    return Fraction(sum(min(a, b) for a, b in zip(pe, qe)), sum(qe))
 
 
-def residual_distribution(p: list[int], q: list[int]) -> list[Fraction]:
-    """norm(max(0, p/Zp - q/Zq)) — the distribution sampled on rejection."""
-    _validate(p, q)
-    zp, zq = sum(p), sum(q)
-    raw = [max(Fraction(0), Fraction(a, zp) - Fraction(b, zq)) for a, b in zip(p, q)]
+def residual_distribution(p: list[int], q: list[int], outside: int = 0) -> list[Fraction]:
+    """norm(max(0, p/Zp - q/Zq)) — sampled on rejection.
+
+    The outside pseudo-token always has residual 0 (p has no mass there).
+    """
+    pe, qe = _extend(p, q, outside)
+    zp, zq = sum(pe), sum(qe)
+    raw = [max(Fraction(0), Fraction(a, zp) - Fraction(b, zq)) for a, b in zip(pe, qe)]
     total = sum(raw)
     if total == 0:
         raise DflashError("p == q: rejection never happens, residual undefined")
     return [r / total for r in raw]
 
 
-def heights_cdf(p: list[int], q: list[int]) -> list[int]:
-    """Integer heights h(i) = Zq*cumsum(p)(i) - Zp*cumsum(q)(i).
-
-    Same construction as random_sampling.py:254-258 (without the outside-mass
-    leaf).  The rejection search finds the segment where h crosses
-    h(leaf) + (s - p_star); sampling uniformly over s reproduces the residual.
-    """
-    _validate(p, q)
-    zp, zq = sum(p), sum(q)
+def heights_cdf(p: list[int], q: list[int], outside: int = 0) -> list[int]:
+    """Integer heights h(i) = Zq*cumsum(p)(i) - Zp*cumsum(q)(i)."""
+    pe, qe = _extend(p, q, outside)
+    zp, zq = sum(pe), sum(qe)
     out, cp, cq = [], 0, 0
-    for a, b in zip(p, q):
+    for a, b in zip(pe, qe):
         cp += a
         cq += b
         out.append(zq * cp - zp * cq)
     return out
 
 
-def rejection_token(p: list[int], q: list[int], x: int, s: int) -> int:
+def rejection_token(p: list[int], q: list[int], x: int, s: int, outside: int = 0) -> int:
     """Exact reference: accept x if s < Zq*p[x]; else binary-search heights.
 
     s must be in [0, Zp*q[x]) — the kernel's uniform draw range.
+    For x=-1 the outside pseudo-token has p=0 so s<p_star is impossible.
     """
-    _validate(p, q)
-    if not (0 <= x < len(p)):
-        raise DflashError("token out of range")
-    zp, zq = sum(p), sum(q)
-    p_star = zq * p[x]
-    q_star = zp * q[x]
+    pe, qe = _extend(p, q, outside)
+    xi = _index(x, len(p))
+    zp, zq = sum(pe), sum(qe)
+    p_star = zq * pe[xi]
+    q_star = zp * qe[xi]
     if q_star <= 0:
         raise DflashError("draft token has zero draft weight")
     if not (0 <= s < q_star):
         raise DflashError("s out of draw range")
     if s < p_star:
         return x
-    # Rejection: find i with h(i-1) <= h(x) + (s - p_star) < h(i),
-    # scanning only segments with positive residual mass.
-    h = heights_cdf(p, q)
-    target = h[x] + (s - p_star)
+    h = heights_cdf(p, q, outside)
+    target = h[xi] + (s - p_star)
     prev = 0
     for i, hi in enumerate(h):
         if hi > prev and prev <= target < hi:
@@ -111,41 +121,33 @@ def rejection_token(p: list[int], q: list[int], x: int, s: int) -> int:
     raise DflashError("no residual segment found (should be unreachable)")
 
 
-def sweep_rejection(p: list[int], q: list[int], x: int) -> dict[int, int]:
-    """Enumerate every s in the draw range; count output tokens.
-
-    The empirical output distribution must equal the mixture
-    q[x]/Zq * delta_x + (1 - q[x]/Zq * min(1,p[x]/q[x]))-weighted residual…
-    more usefully: over ALL draft tokens weighted by q, the marginal equals p.
-    """
-    _validate(p, q)
-    zp, zq = sum(p), sum(q)
+def sweep_rejection(p: list[int], q: list[int], x: int, outside: int = 0) -> dict[int, int]:
+    """Enumerate every s in the draw range; count output tokens."""
+    pe, qe = _extend(p, q, outside)
+    xi = _index(x, len(p))
     counts: dict[int, int] = {}
-    q_star = zp * q[x]
-    for s in range(q_star):
-        t = rejection_token(p, q, x, s)
+    for s in range(zp := sum(pe) * qe[xi]):
+        t = rejection_token(p, q, x, s, outside)
         counts[t] = counts.get(t, 0) + 1
     return counts
 
 
-def marginal_equals_target(p: list[int], q: list[int]) -> bool:
-    """Speculative sampling identity: sum_x q[x] * P(out | x) == p (exact).
+def marginal_equals_target(p: list[int], q: list[int], outside: int = 0) -> bool:
+    """Speculative sampling identity: sum_x q[x] * P(out | x) == p.
 
-    For each draft token x we sweep all Zp*q[x] draws; the total count of
-    output token t across all x must equal Zp * p[t] * (Zq / Zq) scaled —
-    concretely, total[t] / (Zp * Zq) == p[t] / Zp.
+    Enumerates every (draft token, draw) pair; each has probability
+    1/(Zp*Zq).  Includes the outside pseudo-token x=-1 when outside>0.
     """
-    _validate(p, q)
-    zp, zq = sum(p), sum(q)
+    pe, qe = _extend(p, q, outside)
+    zp, zq = sum(pe), sum(qe)
     totals: dict[int, int] = {}
-    for x in range(len(p)):
-        if q[x] == 0:
+    for xi in range(len(qe)):
+        if qe[xi] == 0:
             continue
-        for t, c in sweep_rejection(p, q, x).items():
-            totals[t] = totals.get(t, 0) + c * 1  # each s equally likely
-    # Each (x, s) pair has probability q[x]/Zq * 1/(Zp*q[x]) = 1/(Zp*Zq).
+        for t, c in sweep_rejection(p, q, -1 if xi == len(p) else xi, outside).items():
+            totals[t] = totals.get(t, 0) + c
     denom = zp * zq
-    for t in range(len(p)):
-        if Fraction(totals.get(t, 0), denom) != Fraction(p[t], zp):
+    for t in range(len(pe)):
+        if Fraction(totals.get(t, 0), denom) != Fraction(pe[t], zp):
             return False
     return True

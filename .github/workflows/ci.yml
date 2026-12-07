@@ -32,6 +32,9 @@ jobs:
           v41lab crosscheck
           v41lab dflash --p 5,2,3 --q 1,4,5
           v41lab so-fork
+          v41lab dflash --p 5,2,3 --q 1,4,5 --outside 2
+          v41lab report --format markdown
+          pip install xgrammar && v41lab xgrammar-probe
       - name: Golden framework must report BLOCKED without hardware
         run: |
           set +e
