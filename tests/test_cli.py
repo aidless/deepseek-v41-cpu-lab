@@ -30,8 +30,39 @@ class CliTests(unittest.TestCase):
     def test_selftest(self):
         rc, out = run(["selftest"])
         self.assertEqual(rc, 0)
-        self.assertIn("selftest OK (20 checks)", out)
-        self.assertEqual(out.count("PASS "), 20)
+        self.assertIn("selftest OK (42 checks)", out)
+        self.assertEqual(out.count("PASS "), 42)
+
+    def test_crosscheck_json(self):
+        rc, out = run(["crosscheck"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        self.assertEqual(data["slot_failed"], [])
+        self.assertEqual(data["cpp_suites"]["status"], "SKIPPED")
+
+    def test_golden_blocked_exit3(self):
+        rc, out = run(["golden", "--case", "kv_layout"])
+        self.assertEqual(rc, 3)
+        data = json.loads(out)
+        self.assertEqual(data["status"], "BLOCKED")
+
+    def test_golden_list(self):
+        rc, out = run(["golden", "--list"])
+        self.assertEqual(rc, 0)
+        self.assertIn("kv_layout", json.loads(out))
+
+    def test_sparse_cost_json(self):
+        rc, out = run(["sparse-cost", "--lengths", "8192"])
+        self.assertEqual(rc, 0)
+        data = json.loads(out)
+        row = data["rows"][0]
+        self.assertEqual(row["dense_tflop"], 18.7)
+        self.assertEqual(row["indexer_tflop"], 1.1)
+
+    def test_sparse_cost_markdown(self):
+        rc, out = run(["sparse-cost", "--format", "markdown"])
+        self.assertEqual(rc, 0)
+        self.assertIn("| 131072 |", out)
 
     def test_markdown(self):
         rc, out = run(["kv-layout", "--format", "markdown"])

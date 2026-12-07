@@ -4,13 +4,16 @@ CPU-verifiable reference formulas for DeepSeek V4.1 runtime mechanisms — no GP
 
 Companion to the source-level review at [aidless/deepseek-ai-source-review](https://github.com/aidless/deepseek-ai-source-review): that repo audits what DeepInfer *does*; this repo turns its key formulas into small, testable functions you can run anywhere.
 
-## What it computes (Day 1 slice)
+## What it computes
 
 | command | mechanism | key facts |
 |---|---|---|
 | `v41lab kv-layout` | KV cache byte layout | 528 / 288 / 68 B per token (E4M3 / FP4 / index-FP4); SWA ring = window + backtracking; state slot padded to 32 B; paged block requires `block_size % ratio == 0` |
 | `v41lab yoco` | YOCO prefill truncation | `mask` keeps every query row and narrows visibility; `compact` removes rows older than the keep rectangle but always keeps ≥1 placeholder per chunk; CP mirror pads to `2·ceil(keep/(2·cp))` rows per rank |
-| `v41lab selftest` | built-in checks | 20 named checks, one PASS line each, non-zero exit on any failure |
+| `v41lab sparse-cost` | V3.2 DSA attention cost | dense vs top-k sparse vs indexer FLOPs at 8K/32K/128K; matches the audit report table within 1.5%; indexer stays O(n²) and dominates at 131K |
+| `v41lab golden` | production-vs-reference framework | compares a real DeepInfer golden JSON against the CPU reference; **BLOCKED (exit 3)** when SM100/nvcc/golden file is missing — never a fake PASS |
+| `v41lab crosscheck` | block-model alignment with [paged-kv](https://github.com/aidless/paged-kv) | 1,459 slot-arithmetic checks across (block_size, ratio, position); optionally runs paged-kv's own C++ suites (74 + 133 checks) |
+| `v41lab selftest` | built-in checks | 42 named checks, one PASS line each, non-zero exit on any failure |
 
 Every command prints JSON (or `--format markdown`) and exits non-zero on invalid input — fail-closed by default.
 
@@ -20,12 +23,15 @@ Every command prints JSON (or `--format markdown`) and exits non-zero on invalid
 git clone https://github.com/aidless/deepseek-v41-cpu-lab.git
 cd deepseek-v41-cpu-lab
 
-python3 -m v41lab selftest                       # 20 checks
-python3 -m unittest discover -s tests            # 21 unit tests
+python3 -m v41lab selftest                       # 42 checks
+python3 -m unittest discover -s tests            # 43 unit tests
 python3 -m v41lab kv-layout --backtracking 7     # ring=135, state slot=213,888 B
 python3 -m v41lab yoco --length 16 --keep 5      # compact keeps [11..15]
 python3 -m v41lab yoco --length 40 --keep 5 --chunk-start 16 --chunk-len 4
                                                  # old chunk still keeps 1 placeholder
+python3 -m v41lab sparse-cost                    # 8K/32K/128K FLOPs table
+python3 -m v41lab golden --list                  # cases + how to produce goldens
+python3 -m v41lab crosscheck --paged-kv-repo ../paged-kv   # + C++ suites
 ```
 
 No install step needed; `pip install -e .` is optional (adds the `v41lab` console script).
@@ -39,6 +45,8 @@ Formulas are transcribed from `deepseek-ai/DeepInfer` @ `68f0edbe7f273b2465303b0
 - ratio guard: `csrc/engine/input_metadata/prepare_tensor_input_v4.cpp:3-9` (`check_compress_ratios`)
 - YOCO mask lower bound & compact clip: same file, `yoco_swa_visibility` (`:161-180`) and compact plan (`:244-256`)
 - CP mirror padding: same file (`:185-227`)
+- sparse-cost shape: `DeepSeek-V3.2-Exp/inference/config_671B_v3.2.json:8,17,19,23-25`; MQA-absorbed dims 576/512 per FlashMLA PR #98 README; golden table from the [sparse-kernel audit](https://aidless.github.io/deepseek-ai-source-review/reports/sparse-kernel.html) §6
+- slot convention: `paged-kv/include/kv/block_manager.h:63` vs DeepInfer `get_kv_index.py:60-77`
 
 Full audit reports (with `path:line` anchors and CPU evidence) live in the companion site:
 [KV layout](https://aidless.github.io/deepseek-ai-source-review/reports/kv-cache-layout.html) ·
@@ -52,7 +60,7 @@ Full audit reports (with `path:line` anchors and CPU evidence) live in the compa
 
 ## Roadmap (not yet implemented)
 
-`sparse-cost` (dense vs top-k vs indexer FLOPs), `dflash` (p/q acceptance + residual rejection), `so-fork` (structured-output fork state-loss probe). Each will ship with its own named checks before landing.
+`dflash` (p/q acceptance + residual rejection), `so-fork` (structured-output fork state-loss probe). Each will ship with its own named checks before landing. SM100 golden files remain BLOCKED until real hardware is available — the framework reports that honestly (exit 3).
 
 ## License
 

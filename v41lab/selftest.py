@@ -6,6 +6,8 @@ fail loudly; there is no silent skip.
 """
 from __future__ import annotations
 
+from .golden import CASES, run_case
+from .paged_crosscheck import slot_grid_checks
 from .kv_layout import (
     BYTES_PER_TOKEN,
     LayoutError,
@@ -15,6 +17,7 @@ from .kv_layout import (
     state_slot_bytes,
     swa_ring_tokens,
 )
+from .sparse_cost import CostError, ModelShape, check_against_report, cost_table
 from .yoco import YocoError, compact_cp_rows, compact_plan, mask_visibility
 
 
@@ -47,6 +50,17 @@ CHECKS = [
     ("cp2_keep5_rows4", lambda: compact_cp_rows(5, 2)["padded_per_rank"] == 4),
     ("cp1_keep5_rows6", lambda: compact_cp_rows(5, 1)["padded_per_rank"] == 6),
     ("layout_defaults", lambda: build_layout(backtracking=7).state_slot_bytes == 213888),
+    # sparse-cost: golden values from the audit report §6 (1.5% tolerance)
+    *[(name, (lambda ok=ok: ok)) for name, ok in check_against_report()],
+    ("sparse_short_seq_clamps_topk", lambda: cost_table(1024)["keys_per_query_sparse"] == 1024),
+    ("sparse_indexer_dominates_131k", lambda: cost_table(131072)["indexer_dominates"]),
+    ("sparse_rejects_zero_length", lambda: _raises(lambda: cost_table(0), CostError)),
+    ("sparse_rejects_bad_shape", lambda: _raises(lambda: cost_table(8192, ModelShape(n_heads=0)), CostError)),
+    # golden framework: honest BLOCKED on this box (no SM100), never fake PASS
+    ("golden_blocked_on_this_box", lambda: run_case("kv_layout", None).status == "BLOCKED"),
+    ("golden_case_registered", lambda: "kv_layout" in CASES),
+    # paged-kv cross-check: slot arithmetic must agree on the whole grid
+    ("paged_slot_grid_all_agree", lambda: all(ok for _, ok in slot_grid_checks())),
 ]
 
 

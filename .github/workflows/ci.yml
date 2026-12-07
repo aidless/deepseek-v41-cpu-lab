@@ -24,3 +24,13 @@ jobs:
           pip install -e .
           v41lab kv-layout --backtracking 7
           v41lab yoco --length 16 --keep 5
+          v41lab sparse-cost
+          v41lab crosscheck
+      - name: Golden framework must report BLOCKED without hardware
+        run: |
+          set +e
+          v41lab golden --case kv_layout > golden.json
+          rc=$?
+          set -e
+          test "$rc" -eq 3
+          python -c "import json; d=json.load(open('golden.json')); assert d['status']=='BLOCKED', d"
