@@ -19,8 +19,8 @@ from typing import Any
 
 def run_probe() -> dict[str, Any]:
     try:
-        import numpy as np
-        import xgrammar as xg
+        import numpy as np  # type: ignore[import-not-found]
+        import xgrammar as xg  # type: ignore[import-not-found]
     except ImportError as exc:
         return {
             "available": False,
