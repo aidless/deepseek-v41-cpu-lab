@@ -35,6 +35,13 @@ jobs:
           v41lab dflash --p 5,2,3 --q 1,4,5 --outside 2
           v41lab report --format markdown
           pip install xgrammar && v41lab xgrammar-probe
+      - name: Provenance gate (source drift) is opt-in
+        run: |
+          set +e
+          v41lab provenance --source /nonexistent > /dev/null
+          rc=$?
+          set -e
+          test "$rc" -eq 3
       - name: Golden framework must report BLOCKED without hardware
         run: |
           set +e

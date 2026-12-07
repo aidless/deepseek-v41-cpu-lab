@@ -17,6 +17,7 @@ Companion to the source-level review at [aidless/deepseek-ai-source-review](http
 | `v41lab so-fork` | structured-output fork probe | reproduces `copy_without_status()` losing trigger progress / matcher count / history; shows the child silently restarts the grammar and deep rollback fails |
 | `v41lab report` | one-page evidence | self-contained HTML (or Markdown) with all 7 commands, assumptions, commands, and BLOCKED reasons |
 | `v41lab xgrammar-probe` | real xgrammar SO fork probe | optional dependency: shows `copy_without_status` child mask `[0]` vs native `fork()` `[1,3]`; SKIPPED if xgrammar absent |
+| `v41lab provenance` | source drift gate | reads pinned DeepInfer source, verifies byte profiles / ratio guards / align formula / fork field copy; DRIFT exit 1, missing source BLOCKED exit 3 |
 | `v41lab selftest` | built-in checks | 50 named checks, one PASS line each, non-zero exit on any failure |
 
 Every command prints JSON (or `--format markdown`) and exits non-zero on invalid input — fail-closed by default.
@@ -28,7 +29,7 @@ git clone https://github.com/aidless/deepseek-v41-cpu-lab.git
 cd deepseek-v41-cpu-lab
 
 python3 -m v41lab selftest                       # 48 checks
-python3 -m unittest discover -s tests            # 73 unit tests
+python3 -m unittest discover -s tests            # 80 unit tests
 python3 -m v41lab kv-layout --backtracking 7     # ring=135, state slot=213,888 B
 python3 -m v41lab yoco --length 16 --keep 5      # compact keeps [11..15]
 python3 -m v41lab yoco --length 40 --keep 5 --chunk-start 16 --chunk-len 4
@@ -41,6 +42,7 @@ python3 -m v41lab so-fork                        # child_progress=0, rollback fa
 python3 -m v41lab dflash --p 5,2,3 --q 1,4,5 --outside 2   # x=-1 outside mass
 python3 -m v41lab report --out docs/evidence.html         # one-page evidence
 python3 -m v41lab xgrammar-probe                          # real matcher fork (optional)
+python3 -m v41lab provenance --source /path/to/DeepInfer   # drift gate (0=PASS/1=DRIFT/3=BLOCKED)
 ```
 
 No install step needed; `pip install -e .` is optional (adds the `v41lab` console script).

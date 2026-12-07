@@ -12,15 +12,15 @@ from v41lab.xgrammar_probe import run_probe
 class ReportTests(unittest.TestCase):
     def test_seven_sections(self):
         sections = collect()
-        self.assertEqual(len(sections), 7)
+        self.assertEqual(len(sections), 8)
         self.assertEqual([s.id for s in sections], [
             "kv-layout", "yoco", "sparse-cost", "golden",
-            "crosscheck", "dflash", "so-fork",
+            "crosscheck", "dflash", "so-fork", "provenance",
         ])
 
     def test_markdown_contains_all_commands(self):
         text = render_markdown(collect())
-        for token in ("kv-layout", "yoco", "sparse-cost", "golden", "crosscheck", "dflash", "so-fork"):
+        for token in ("kv-layout", "yoco", "sparse-cost", "golden", "crosscheck", "dflash", "so-fork", "provenance"):
             self.assertIn(token, text)
 
     def test_html_self_contained(self):

@@ -133,3 +133,6 @@ def register(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
 
     from .xgrammar_probe import register as register_xgrammar
     register_xgrammar(sub)
+
+    from .provenance import register as register_provenance
+    register_provenance(sub)

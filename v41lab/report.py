@@ -22,6 +22,10 @@ from .so_fork import SoMatcherState, fork
 from .sparse_cost import check_against_report, cost_table
 from .yoco import compact_plan, mask_visibility
 
+DEFAULT_SOURCE = Path(
+    "notes/deepseek-ai-deep/repos/DeepInfer"
+).resolve()
+
 
 @dataclass
 class Section:
@@ -116,6 +120,23 @@ def collect() -> list[Section]:
             "assumptions": ["state-record reproduction, not a live xgrammar run"],
         },
     ))
+    try:
+        from .provenance import EXPECTED_COMMIT, run as provenance_run
+
+        prov = provenance_run(str(DEFAULT_SOURCE)) if DEFAULT_SOURCE.is_dir() else {
+            "status": "BLOCKED", "reason": "source tree not present",
+            "head": "<none>", "expected_commit": EXPECTED_COMMIT,
+            "checks": [], "failed": [],
+        }
+        prov_command = f"v41lab provenance --source {DEFAULT_SOURCE}"
+        sections.append(Section(
+            "provenance", "Source drift gate (v41lab vs DeepInfer)", prov_command, prov,
+        ))
+    except Exception as exc:  # never drop the section — report the failure
+        sections.append(Section(
+            "provenance", "Source drift gate (v41lab vs DeepInfer)", "v41lab provenance",
+            {"status": "BLOCKED", "reason": f"{type(exc).__name__}: {exc}"},
+        ))
     return sections
 
 

@@ -88,3 +88,28 @@
 - [ ] DeepInfer trigger/bound 包装层的真实 xgrammar 探针（需 deepinfer PYTHONPATH）
 - [ ] report HTML 浏览器截图验证（dark theme / 移动宽度）
 - [ ] SM100 golden producer（有硬件时）
+
+---
+
+# 第四轮迭代（2026-12-07，source drift gate）
+
+## 1. 性能 ×100
+不适用，不假报。本轮新增的是**证伪能力**：v41lab 不再只算自己的公式，而是读真实 DeepInfer 源码（pinned `68f0edbe`）逐条对拍，漂移就 exit 1。收益是把「研究结论」变成可重跑的门，不是把计算变快。
+
+## 2. 删掉一半代码保留功能
+不删。provenance.py 的 AST 解析（字节 profile）与文本断言（guard/公式/字段）覆盖两类不同漂移；删任一类就漏掉一半公式。报告新增第 8 节也是必要：不把门结果放进单页证据，审稿人看不到。
+
+## 3. 边界与漏洞
+- 已防：源码缺失 → BLOCKED exit 3；commit 漂移 → DRIFT；字节 profile 改 512→256、guard 改 0→1、align 公式改、fork 复制 progress 字段——四种篡改各一条反证，全被抓到（tests/test_provenance.py 7 项）。
+- 修过的真 bug：正则 `return (.+)` 贪婪吞到几百行导致假 DRIFT，改 `[^\n]+` 后 PASS；这是「门必须能红」之外的「门不能假红」。
+- 未测：DeepInfer 源码 commit 变了但公式没变会误报 DRIFT（设计如此——强制显式 `--expect-commit` 更新）；没有 CI job 拉真实源码（只读本机 checkout）。
+
+## 4. 假设无限时间重审方案
+最优形态是让 CI 也拉 pinned DeepInfer 做每日 provenance，这样上游改公式当天就报；当前只在本地/报告里跑。不做：不改上游、不把路径写死成 GitHub API token。
+
+## 5. 顶级工程师打磨一遍
+已做：TDD 反证 5 条 + real PASS；只读源码（无 import torch）；exit 0/1/3 三态；命名自测 51；80 单测；mypy strict 15 files 0 error；README/CI/report 全同步。还欠：CI 定时拉源码 job。列入待办。
+
+## 待办（本轮新增）
+- [ ] CI 加每日 job 拉 DeepInfer pinned commit 跑 provenance（需网络，谨慎）
+- [ ] 对拍扩展到 V3.2 sparse kernel 与 sampler 常量
