@@ -76,7 +76,10 @@ jobs:
               if name.startswith("_"):
                   continue
               print(f"PIN_{name.upper()}={entry['commit']}")
-              print(f"REPO_{name.upper()}={entry['repo']}")
+              repo = entry["repo"].removeprefix("https://github.com/").removesuffix(".git")
+              if repo.count("/") != 1 or not all(repo.split("/")):
+                  raise ValueError(f"Invalid pinned repository for {name}")
+              print(f"REPO_{name.upper()}={repo}")
           print("PIN_COUNT=%d" % len([k for k in pins if not k.startswith("_")]))
           PY
       - name: Install package
